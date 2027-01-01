@@ -47,3 +47,14 @@
 .board .sq { touch-action: none; }
 .piece.ghost { position: fixed; z-index: 50; pointer-events: none; transform: translate(-50%, -50%); filter: drop-shadow(0 6px 10px rgba(0,0,0,.5)); }
 .board .sq.pickable .piece { cursor: grab; }
+
+.learnbox { display: flex; flex-direction: column; gap: 12px; padding: 12px 14px; margin-bottom: 14px; border-radius: 12px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rule); }
+.lprog { display: flex; flex-direction: column; gap: 6px; }
+.lp-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.lp-text { color: var(--bone); font-size: calc(15.5px * var(--fs, 1)); }
+.lp-text b { color: var(--sage); font-variant-numeric: tabular-nums; }
+.lp-pc { color: var(--sage); font-weight: 700; font-size: calc(17px * var(--fs, 1)); font-variant-numeric: tabular-nums; }
+.lp-bar { height: 10px; border-radius: 6px; background: var(--rule); overflow: hidden; }
+.lp-bar i { display: block; height: 100%; background: var(--sage); border-radius: 6px; min-width: 0; }
+.hcard .lprog { padding: 0 2px; }
+.sec .lprog { margin: 6px 0 12px; }

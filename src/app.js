@@ -312,9 +312,18 @@ function renderBuild(panel, bar) {
       S.path.join(' ') !== FD.line.join(' ') ? h('button', { class: 'btn quiet tiny', onclick: nav(FD.line) }, 'Line end') : null,
       h('button', { class: 'btn tiny', onclick: backToDrill }, 'Back to practice'))));
   const fresh = FD ? [] : D.lines.filter(l => !S.cards[lineId(l)]);
-  if (fresh.length) panel.append(h('div', { class: 'learnbar' },
-    h('span', { class: 'lb-text' }, h('b', {}, String(fresh.length)), fresh.length === 1 ? ' new line to learn' : ' new lines to learn'),
-    h('button', { class: 'btn tiny', onclick: () => { S.tab = 'drill'; S.drill = null; goTo([]); render(); startDrill(fresh); } }, 'Learn now')));
+  if (!FD && D.lines.length) {
+    const all = learnedOf(S.side, D.lines);
+    const branch = S.path.length ? allLines(S.rep[S.side], S.path) : [];
+    const bst = branch.length && branch.length < D.lines.length ? learnedOf(S.side, branch) : null;
+    const bFresh = bst ? branch.filter(l => !S.cards[lineId(l)]) : [];
+    panel.append(h('section', { class: 'learnbox' },
+      learnedBar(all, `${sideName(S.side)} lines learned`),
+      bst ? learnedBar(bst, 'learned after this move') : null,
+      fresh.length ? h('div', { class: 'row', style: 'gap:8px' },
+        h('button', { class: 'btn tiny', onclick: () => { S.tab = 'drill'; S.drill = null; goTo([]); render(); startDrill(fresh); } }, `Learn ${fresh.length} new`),
+        bFresh.length && bFresh.length < fresh.length ? h('button', { class: 'btn quiet tiny', onclick: () => { S.tab = 'drill'; S.drill = null; render(); startDrill(bFresh); } }, `Only the ${bFresh.length} from here`) : null) : null));
+  }
   const line = h('div', { class: 'moveline' });
   if (!S.path.length) line.append(h('span', { class: 'empty' }, 'Starting position. Play a move or pick one below to look at it.'));
   const saved = S.path.map((_, i) => inPrep(S.path, i)); const firstOff = saved.indexOf(false);
@@ -643,6 +652,14 @@ function renderSettings() {
 }
 
 // ---------- Drill (same rules as the model-line trainer) ----------
+// A line counts as learned once you have played it from memory (it has a review schedule).
+function learnedOf(sd, lines) { let n = 0; for (const l of lines) if (S.cards[hashStr(sd + ':' + l.join(' '))]) n++; return { n, total: lines.length, pc: lines.length ? Math.floor(100 * n / lines.length) : 0 }; }
+function learnedBar(st, label, extra) {
+  return h('div', { class: 'lprog' },
+    h('div', { class: 'lp-top' }, h('span', { class: 'lp-text' }, h('b', {}, `${st.n} of ${st.total}`), ` ${label}`), h('span', { class: 'lp-pc' }, st.pc + '%')),
+    h('div', { class: 'lp-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(st.total), 'aria-valuenow': String(st.n), 'aria-label': `${st.n} of ${st.total} ${label}` }, h('i', { style: `width:${st.total ? 100 * st.n / st.total : 0}%` })),
+    extra || null);
+}
 // From the end of a practice line, open Repertoire at that position to add more moves, then come back to the same spot in the session.
 function extendFrom(line) { S.fromDrill = { line: line.slice() }; goTo(line); S.tab = 'build'; render(); window.scrollTo(0, 0); }
 function backToDrill() {
@@ -738,6 +755,7 @@ function renderDrill(panel, bar) {
     const fresh = D.due.filter(l => !S.cards[lineId(l)]), rev = D.due.filter(l => S.cards[lineId(l)]);
     panel.append(h('section', { class: 'sec' },
       h('h3', {}, D.due.length ? [rev.length ? `${rev.length} to review` : '', rev.length && fresh.length ? ', ' : '', fresh.length ? `${fresh.length} new to learn` : ''].join('') : (D.lines.length ? 'Nothing due right now' : 'No lines yet')),
+      D.lines.length ? learnedBar(learnedOf(S.side, D.lines), `${sn} lines learned`) : null,
       h('p', { class: 'ask' }, `New lines start with a walkthrough: the board shows each of your moves and you play it, then you play the line again from memory. After that the board plays your opponents’ moves and you play your ${sn} prep from memory. Clean lines come back later each time; a slip brings the line back in 10 minutes.`),
       h('div', { class: 'row' },
         fresh.length ? h('button', { class: 'btn', onclick: () => startDrill(fresh) }, `Learn ${fresh.length} new`) : null,
@@ -1171,6 +1189,7 @@ function sideCard(sd) {
       h('b', { class: 'hbig' }, cov == null ? 'Coverage not checked yet' : `About ${Math.round(cov * 100)}% covered`),
       h('p', { class: 'note scanprog' }, scanning ? `Checked ${S.scanning.n} positions on lichess…` : cov == null ? `See how much of what players at your level play you have an answer for, up to move ${upTo}.` : `of games at your level stay in your prep to move ${upTo}${at ? `, checked ${ago(at)}` : ''}.`),
       h('button', { class: 'btn quiet tiny', disabled: !!S.scanning, onclick: () => runScan(sd) }, scanning ? 'Checking…' : cov == null ? 'Check coverage' : 'Check again'))));
+  card.append(learnedBar(learnedOf(sd, lines), 'lines learned'));
   // Practice
   const todo = nNew + nDue;
   card.append(h('div', { class: 'hprac' + (todo ? ' due' : '') },
