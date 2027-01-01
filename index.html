@@ -3481,6 +3481,7 @@ function renderBuild(panel, bar) {
     h('button', { class: 'btn quiet tiny', onclick: nav(S.path.slice(0, -1)), disabled: !S.path.length }, 'Back'),
     h('button', { class: 'btn quiet tiny', onclick: () => list.length && nav(S.path.concat(list[0]))(), disabled: !list.length }, 'Forward'),
     h('span', { class: 'grow' }),
+    pgnImportBtn(),
     h('span', { class: 'store' }, { cloud: 'Saved to your account', local: 'Saved in this browser', loading: 'Loading…', error: 'Could not load saved data' }[S.store]));
 
   const sn = sideName(S.side);
@@ -3552,9 +3553,9 @@ function renderBuild(panel, bar) {
       h('button', { class: 'btn tiny', onclick: () => { S.rep[S.side] = new Map(); save('rep-' + S.side); goTo([]); refresh(); render(); toast(sideName(S.side) + ' repertoire cleared'); } }, 'Delete all'),
       h('button', { class: 'btn quiet tiny', onclick: render }, 'Keep it'));
   } }, `Clear ${sideName(S.side)} repertoire…`));
-  panel.append(h('details', { class: 'sec' }, h('summary', {}, 'Paste lines'),
+  panel.append(h('details', { class: 'sec' }, h('summary', {}, 'Paste lines or import a PGN'),
     h('p', { class: 'ask' }, `Each row is played from the start and added to your ${sideName(S.side)} repertoire. A PGN's side variations are added too, so you can paste a whole course chapter.`), ta,
-    h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn', onclick: () => bulkAdd(ta.value) }, 'Add lines')),
+    h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn', onclick: () => bulkAdd(ta.value) }, 'Add lines'), pgnImportBtn('Or import a .pgn file')),
     h('div', { style: 'margin-top:14px' }, clearRow)));
 }
 // The most-reached replies you have no answer for, from the last lichess scan on Gaps. Answered ones drop off as you save.
@@ -3574,6 +3575,12 @@ function holesSection() {
 }
 // Save one suggested move from here, along with the line that leads to it.
 function saveBtn(san, tag) { return h('span', { class: 'row', style: 'gap:8px;flex-wrap:nowrap' }, tag ? h('span', { class: 'tag ' + (tag === 'gap' ? 'gap' : 'dim') }, tag) : null, h('button', { class: 'btn quiet tiny', onclick: () => saveLine(S.path.concat(san)) }, '+ Save')); }
+// Button + hidden picker: reads .pgn files straight into the current side's repertoire, variations included.
+function pgnImportBtn(label = 'Import PGN file') {
+  const inp = h('input', { type: 'file', accept: '.pgn,.txt,application/x-chess-pgn', multiple: true, hidden: true,
+    onchange: async e => { const fs = [...e.target.files]; if (!fs.length) return; const txt = (await Promise.all(fs.map(f => f.text()))).join('\n\n'); e.target.value = ''; bulkAdd(txt); } });
+  return h('span', {}, inp, h('button', { class: 'btn tiny', title: `Add every move in a .pgn file, side variations included, to your ${sideName(S.side)} repertoire`, onclick: () => inp.click() }, label));
+}
 function bulkAdd(text) {
   const rep = S.rep[S.side]; let added = 0, lines = 0, vars = 0;
   const rows = /\[\w+ "/.test(text) ? splitPgn(text) : /[(]/.test(text) ? [text] : text.split(/\n+/);
