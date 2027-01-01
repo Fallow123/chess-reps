@@ -23,7 +23,7 @@ def scope(css, pre):
             lead = sel[:len(sel) - len(sel.lstrip())]
             cm = re.match(r'(\s*(?:/\*.*?\*/\s*)*)(.*)', sel, re.S)
             comments, st = cm.group(1), cm.group(2).strip()
-            if st.startswith('@media') or st.startswith('@supports'):
+            if st.startswith('@media') or st.startswith('@supports') or st.startswith('@container'):
                 res.append(comments + st + ' {' + block(body) + '}')
             elif st.startswith('@'):
                 res.append(comments + st + ' {' + body + '}')

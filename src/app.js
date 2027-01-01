@@ -755,6 +755,31 @@ function backToDrill() {
   }
   render(); window.scrollTo(0, 0);
 }
+// Start a side's learning over: every line goes back to new. Lines, notes, author comments and your picks stay.
+function resetLearning(side) {
+  const ids = new Set(); for (const l of allLines(S.rep[side]).concat(trainLines(side))) ids.add(hashStr(side + ':' + l.join(' ')));
+  const undo = {}; for (const id of ids) if (S.cards[id]) { undo[id] = S.cards[id]; delete S.cards[id]; }
+  LS.set('cards-undo-' + side, { at: Date.now(), cards: undo }); save('cards'); S.drill = null; refresh(); render();
+  toast(`${sideName(side)} learning reset: ${Object.keys(undo).length} line${Object.keys(undo).length === 1 ? '' : 's'} back to new`);
+}
+function undoReset(side) {
+  const u = LS.get('cards-undo-' + side); if (!u) return; Object.assign(S.cards, u.cards); LS.set('cards-undo-' + side, null); save('cards'); refresh(); render(); toast(`${sideName(side)} learning restored`);
+}
+function resetSection() {
+  const sec = h('details', { class: 'sec' }, h('summary', {}, 'Start learning over'));
+  sec.append(h('p', { class: 'ask' }, 'Puts every line of one side back to new, so it starts again with walkthroughs. Your saved lines, notes, the author’s comments and your move picks all stay.'));
+  for (const sd of ['w', 'b']) {
+    const st = learnedOf(sd, trainLines(sd)); const row = h('div', { class: 'row', style: 'margin-top:10px' }); const u = LS.get('cards-undo-' + sd);
+    const base = () => { row.replaceChildren(
+      h('button', { class: 'btn quiet tiny danger', disabled: !st.n, onclick: () => row.replaceChildren(h('span', { class: 'note' }, `Reset ${st.n} learned ${sideName(sd)} line${st.n === 1 ? '' : 's'} to new?`),
+        h('button', { class: 'btn tiny', onclick: () => resetLearning(sd) }, 'Reset'), h('button', { class: 'btn quiet tiny', onclick: base }, 'Keep them')) }, `Reset ${sideName(sd)} learning…`),
+      h('span', { class: 'note' }, `${st.n} of ${st.total} learned`),
+      ...(u ? [h('button', { class: 'btn quiet tiny', onclick: () => undoReset(sd) }, `Undo the ${sideName(sd)} reset`)] : [])); };
+    if (!st.total && !u) continue;
+    base(); sec.append(row);
+  }
+  return sec;
+}
 function startDrill(pool) {
   if (!pool.length) return toast('No lines to drill yet. Build some first.');
   const queue = pool.slice().sort((a, b) => ((S.cards[lineId(a)] || {}).due || 0) - ((S.cards[lineId(b)] || {}).due || 0));
@@ -863,6 +888,7 @@ function renderDrill(panel, bar) {
     }
     if (!D.lines.length) ul.append(h('li', { class: 'empty' }, `Your ${sn} repertoire is empty. Add moves in Build.`));
     panel.append(h('section', { class: 'sec' }, h('h2', {}, 'Your lines'), ul));
+    if (OPEN) panel.append(resetSection());
     bar.append(h('span', { class: 'note' }, 'Go to a position in Build first to drill just that branch.'));
     return;
   }
@@ -1280,15 +1306,16 @@ function sideCard(sd) {
   // Coverage
   const cov = coverageOf(sd); const scanning = S.scanning && S.scanning.side === sd; const at = LS.get('xgaps-at-' + sd);
   const upTo = Math.ceil(depthTarget() / 2);
-  card.append(h('div', { class: 'hcov' }, ring(cov),
+  const colA = h('div', { class: 'hcol' }), colB = h('div', { class: 'hcol' }); card.append(h('div', { class: 'hbody' }, colA, colB));
+  colA.append(h('div', { class: 'hcov' }, ring(cov),
     h('div', {},
-      h('b', { class: 'hbig' }, cov == null ? 'Coverage not checked yet' : `About ${Math.round(cov * 100)}% covered`),
-      h('p', { class: 'note scanprog' }, scanning ? `Checked ${S.scanning.n} positions on lichess…` : cov == null ? `See how much of what players at your level play you have an answer for, up to move ${upTo}.` : `of games at your level stay in your prep to move ${upTo}${at ? `, checked ${ago(at)}` : ''}.`),
+      h('b', { class: 'hbig' }, cov == null ? 'Coverage' : `${Math.round(cov * 100)}% covered`),
+      h('p', { class: 'note scanprog' }, scanning ? `Checked ${S.scanning.n} positions on lichess…` : cov == null ? `Not checked yet: how much of what players at your level play you can answer, to move ${upTo}.` : `Games at your level that stay in your prep to move ${upTo}${at ? ` · checked ${ago(at)}` : ''}`),
       h('button', { class: 'btn quiet tiny', disabled: !!S.scanning, onclick: () => runScan(sd) }, scanning ? 'Checking…' : cov == null ? 'Check coverage' : 'Check again'))));
-  card.append(learnedBar(learnedOf(sd, lines), 'lines learned'));
+  colB.append(learnedBar(learnedOf(sd, lines), 'lines learned'));
   // Practice
   const todo = nNew + nDue;
-  card.append(h('div', { class: 'hprac' + (todo ? ' due' : '') },
+  colB.append(h('div', { class: 'hprac' + (todo ? ' due' : '') },
     h('div', { class: 'grow' }, h('b', { class: 'hbig' }, todo ? `${todo} line${todo === 1 ? '' : 's'} to practice` : 'All practiced'),
       h('p', { class: 'note' }, todo ? [nDue ? `${nDue} due for review` : '', nDue && nNew ? ' · ' : '', nNew ? `${nNew} new` : ''].join('') : 'Nothing is due. Lines come back as you are about to forget them.')),
     h('button', { class: 'btn' + (todo ? '' : ' quiet'), onclick: () => todo ? practice(sd) : goSide(sd, 'drill') }, todo ? 'Practice' : 'See lines')));
