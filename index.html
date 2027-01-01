@@ -969,6 +969,12 @@ a.brand:hover h1 { color: var(--amber); }
 
 #rw .learnbar.frombar .lb-text { min-width: 220px; }
 
+#rw .board .sq { touch-action: none; }
+
+#rw .piece.ghost { position: fixed; z-index: 50; pointer-events: none; transform: translate(-50%, -50%); filter: drop-shadow(0 6px 10px rgba(0,0,0,.5)); }
+
+#rw .board .sq.pickable .piece { cursor: grab; }
+
 
 </style>
 
@@ -2850,7 +2856,7 @@ function renderBoard() {
     if (lpOn()) { const mk = looseMark(sq); if (mk) cls.push(mk); if (p && S.lp && !S.lp.checked && !S.lp.done) cls.push('pickable'); }
     const t = targets.find(m => m.to === sq); if (t) cls.push('target', 'pickable'); if (t && p) cls.push('occupied');
     if (live && p && p.color === g.turn()) cls.push('pickable');
-    const btn = h('button', { class: cls.join(' '), 'aria-label': sq + (p ? ' ' + (p.color === 'w' ? 'white ' : 'black ') + ({ k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' })[p.type] : ''), onclick: () => clickSq(sq) });
+    const btn = h('button', { class: cls.join(' '), 'data-sq': sq, 'aria-label': sq + (p ? ' ' + (p.color === 'w' ? 'white ' : 'black ') + ({ k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' })[p.type] : ''), onclick: () => clickSq(sq) });
     if (p) btn.append(pieceEl(p));
     if (r === 7) btn.append(h('span', { class: 'coord' }, 'abcdefgh'[file]));
     if (f === 0) btn.append(h('span', { class: 'coord rank' }, String(rank)));
@@ -2869,6 +2875,52 @@ function arrowSvg(from, to, flip) {
   el.innerHTML = `<svg viewBox="0 0 80 80" aria-hidden="true"><g><line x1="${sx}" y1="${sy}" x2="${ex + ux * 0.3}" y2="${ey + uy * 0.3}" stroke-width="1.5" stroke-linecap="butt"/><polygon points="${tx},${ty} ${ex + px * hw},${ey + py * hw} ${ex - px * hw},${ey - py * hw}"/></g></svg>`;
   return el;
 }
+// Drag and drop, alongside click-click: press on one of your pieces, drag it, and let go on the square.
+const DRAG = { from: null, ghost: null, moved: false, x: 0, y: 0, id: null };
+function dragEnd(cancel) {
+  if (DRAG.ghost) DRAG.ghost.remove();
+  const from = DRAG.from; DRAG.from = null; DRAG.ghost = null; DRAG.id = null;
+  return cancel ? null : from;
+}
+(() => {
+  const board = $('#rw-board'); if (!board) return;
+  board.addEventListener('pointerdown', e => {
+    DRAG.justDropped = false;
+    if (e.button !== 0 || lpOn() || !canMove()) return;
+    const el = e.target.closest('.sq'); if (!el) return; const sq = el.dataset.sq;
+    const g = boardGame(); const p = g.get(sq); if (!p || p.color !== g.turn()) return;
+    // A press on a target square while a piece is selected is a normal click move.
+    if (S.sel && g.moves({ square: S.sel, verbose: true }).some(m => m.to === sq) && S.sel !== sq) return;
+    DRAG.wasSel = S.sel === sq; DRAG.from = sq; DRAG.moved = false; DRAG.x = e.clientX; DRAG.y = e.clientY; DRAG.id = e.pointerId;
+    S.sel = sq; renderBoard();
+    const src = board.querySelector(`[data-sq="${sq}"]`); const r = src.getBoundingClientRect();
+    const ghost = pieceEl(p); ghost.classList.add('ghost'); ghost.style.width = r.width * .95 + 'px'; ghost.style.height = r.height * .95 + 'px';
+    ghost.style.left = e.clientX + 'px'; ghost.style.top = e.clientY + 'px'; ghost.hidden = true;
+    $('#rw').append(ghost); DRAG.ghost = ghost; DRAG.w = r.width;
+    try { board.setPointerCapture(e.pointerId); } catch {}
+    e.preventDefault();
+  });
+  board.addEventListener('pointermove', e => {
+    if (!DRAG.from || e.pointerId !== DRAG.id) return;
+    if (!DRAG.moved && Math.hypot(e.clientX - DRAG.x, e.clientY - DRAG.y) < 6) return;
+    if (!DRAG.moved) { DRAG.moved = true; DRAG.ghost.hidden = false; const src = board.querySelector(`[data-sq="${DRAG.from}"] .piece`); if (src) src.style.opacity = '.25'; }
+    DRAG.ghost.style.left = e.clientX + 'px'; DRAG.ghost.style.top = e.clientY + 'px';
+  });
+  board.addEventListener('pointerup', e => {
+    if (!DRAG.from || e.pointerId !== DRAG.id) return;
+    const moved = DRAG.moved; if (DRAG.ghost) DRAG.ghost.hidden = true;
+    const over = document.elementFromPoint(e.clientX, e.clientY); const to = over && over.closest && over.closest('#rw-board .sq');
+    const from = dragEnd();
+    // This press is fully handled here, so the click that follows (on touch it lands on the redrawn square) is swallowed.
+    DRAG.justDropped = true;
+    if (!moved) { if (DRAG.wasSel) { S.sel = null; renderBoard(); } return; } // a plain click selects (or unselects); click-click carries on
+    if (to && to.dataset.sq !== from) { S.sel = from; clickSq(to.dataset.sq); if (S.sel === from) { S.sel = null; renderBoard(); } }
+    else { S.sel = null; renderBoard(); }
+  });
+  board.addEventListener('pointercancel', () => { if (DRAG.from) { dragEnd(true); S.sel = null; renderBoard(); } });
+  // The click that follows a drop must not act as a second click.
+  board.addEventListener('click', e => { if (DRAG.justDropped) { DRAG.justDropped = false; e.stopPropagation(); e.preventDefault(); } }, true);
+})();
 function clickSq(sq) {
   if (lpOn()) return looseClick(sq);
   if (!canMove()) return;
