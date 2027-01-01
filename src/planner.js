@@ -151,7 +151,7 @@ function courseTask(eg, lead) {
     why: (lead || '') + `Stage ${nx.n}, ${nx.stage.title}. Read the lesson, then solve its practice positions to learn it.`, action: { type: 'course', lesson: nx.lesson.id } };
 }
 const courseRevTask = (d, i) => ({ id: 'crev-' + i, kind: 'endgames', courseId: d.id, title: `Course review: ${d.title}`, mins: 6,
-  why: `You last practised this ${d.days} day${d.days === 1 ? '' : 's'} ago. Three quick positions and questions keep it automatic.`, action: { type: 'course', review: d.id } });
+  why: `You last practiced this ${d.days} day${d.days === 1 ? '' : 's'} ago. Three quick positions and questions keep it automatic.`, action: { type: 'course', review: d.id } });
 const EG_CHAPTERS = [["queenmate","The queen mate",2],["rookmate","The rook mate",2],["twobishops","Two bishops",2],["square","The square of the pawn",2],["opposition","The opposition",2],["keysquares","Key squares",2],["pawnwin","Queening the pawn",3],["distant","Distant opposition",2],["holddraw","Holding the draw",3],["triangulation","Triangulation",2],["corresponding","Corresponding squares",2],["seventh","The seventh rank",2],["rookpawn","The rook pawn exception",2],["queenvspawn","Queen against a pawn",2],["rookvspawn","Rook against a pawn",2],["philidor","Philidor: the third rank",3],["lucena","Lucena: building the bridge",3],["rookpawngeneral","Rook and pawn, in general",3],["bishopknight","Bishop and knight",1]];
 // Monday first. 'focus' becomes whatever your games say needs the most work.
 const WEEK = ['openings', 'tactics', 'endgames', 'openings', 'focus', 'play', 'review'];
@@ -169,7 +169,7 @@ function weekThemes(weak) {
 
 const THEMES = { fork: 'fork', hangingPiece: 'hanging piece', mate: 'checkmate', mateIn1: 'mate in 1', mateIn2: 'mate in 2', mateIn3: 'mate in 3', pin: 'pin', skewer: 'skewer', discoveredAttack: 'discovered attack', backRankMate: 'back-rank mate', trappedPiece: 'trapped piece', deflection: 'deflection', attraction: 'attraction', sacrifice: 'sacrifice', defensiveMove: 'defensive move', quietMove: 'quiet move', advancedPawn: 'advanced pawn', promotion: 'promotion', zugzwang: 'zugzwang', intermezzo: 'in-between move', clearance: 'clearance', interference: 'interference', xRayAttack: 'x-ray', capturingDefender: 'capture-the-defender', exposedKing: 'exposed king', kingsideAttack: 'kingside attack', queensideAttack: 'queenside attack', rookEndgame: 'rook endgame', pawnEndgame: 'pawn endgame', bishopEndgame: 'bishop endgame', knightEndgame: 'knight endgame', queenEndgame: 'queen endgame', endgame: 'endgame', opening: 'opening', middlegame: 'middlegame', doubleCheck: 'double check', enPassant: 'en passant', castling: 'castling', underPromotion: 'underpromotion', smotheredMate: 'smothered mate', anastasiaMate: 'Anastasia mate', arabianMate: 'Arabian mate', bodenMate: 'Boden mate', hookMate: 'hook mate', dovetailMate: 'dovetail mate', doubleBishopMate: 'double-bishop mate', killBoxMate: 'kill-box mate', vukovicMate: 'Vuković mate', attackingF2F7: 'f2/f7 attack' };
 const themeName = t => THEMES[t] || t.replace(/([A-Z])/g, ' $1').toLowerCase();
-// Too broad to practise on their own.
+// Too broad to practice on their own.
 const BROAD_THEMES = new Set(['short', 'long', 'veryLong', 'oneMove', 'crushing', 'advantage', 'equality', 'master', 'masterVsMaster', 'superGM', 'mix', 'middlegame', 'opening', 'endgame', 'mate', 'healthyMix', 'playerGames']);
 // Where each task sends you, per site.
 const SITE = {

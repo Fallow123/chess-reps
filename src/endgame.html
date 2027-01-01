@@ -1351,7 +1351,7 @@
                    from: S.lastFrom, to: S.lastTo };
 
     // Throwing the result away ends the drill at every level. There is nothing
-    // left to practise; the levels differ only in whether you may take it back.
+    // left to practice; the levels differ only in whether you may take it back.
     S.lostIt = (kind === "bad");
     if (kind === "bad" && RUN && RUN.set.kind === "course") RUN.stepBad = true;
 
@@ -3217,7 +3217,7 @@
 
   /* ---------- the endgame course ----------
      Eight stages, each a run of lessons and a checkpoint. A lesson is read, then
-     practised; passing it starts a spaced-review clock (box 1 to 5). Box 4 counts
+     practiced; passing it starts a spaced-review clock (box 1 to 5). Box 4 counts
      as mastered. The next stage opens when the checkpoint is passed.           */
   var COURSE = (typeof EG_COURSE !== "undefined") ? EG_COURSE : [];
   var CLESSONS = [];
@@ -3398,7 +3398,7 @@
     var masteredN = CLESSONS.filter(function (l) { return cbox(l) >= MASTERED; }).length;
     var passedN = COURSE.filter(stagePassed).length;
     var h = '<div class="chero"><p class="egeyebrow">Endgame course</p><h2 class="ctitle">From the first mate to master technique</h2>' +
-      '<p class="csub">' + COURSE.length + " stages and " + CLESSONS.length + " lessons. Read a short lesson, practise it against the tablebase, " +
+      '<p class="csub">' + COURSE.length + " stages and " + CLESSONS.length + " lessons. Read a short lesson, practice it against the tablebase, " +
       "and it comes back for review after 2, 5, 12 and 30 days until it is yours. Pass each checkpoint to open the next stage.</p>" +
       '<div class="cstats"><div><b>' + pct + '<small>%</small></b><span>mastery</span></div>' +
       "<div><b>" + learnedN + "<small> / " + CLESSONS.length + "</small></b><span>lessons learned</span></div>" +
@@ -3471,7 +3471,7 @@
     if (!bx) bt.appendChild(btn("Start the practice", "", function () { startCourse("learn", l); }));
     else {
       bt.appendChild(btn("Review now", lessonDue(l) ? "" : "quiet", function () { startCourse("review", l); }));
-      bt.appendChild(btn("Practise everything again", "quiet", function () { startCourse("learn", l); }));
+      bt.appendChild(btn("Practice everything again", "quiet", function () { startCourse("learn", l); }));
     }
     var nav = document.getElementById("cnav2");
     var i = CLESSONS.indexOf(l), prev = CLESSONS[i - 1], next = CLESSONS[i + 1];
@@ -3501,7 +3501,7 @@
   function showBook() {
     CUR = { view: "book" };
     var h = '<p class="egeyebrow">Endgame course</p><h2 class="ctitle">The whole course as a book</h2>' +
-      '<p class="csub">Every lesson’s reading, diagrams and rules in order. Practise from the lesson pages.</p>';
+      '<p class="csub">Every lesson’s reading, diagrams and rules in order. Practice from the lesson pages.</p>';
     COURSE.forEach(function (st) {
       h += '<section class="bstage"><h2 class="bhead">Stage ' + (st.si + 1) + ": " + esc(st.title) + '</h2><p class="csub">' + esc(st.sub) + "</p>";
       st.lessons.forEach(function (l) { h += '<article class="blesson">' + lessonHtml(l, true) + "</article>"; });

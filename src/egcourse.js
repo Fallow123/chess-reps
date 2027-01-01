@@ -857,7 +857,7 @@ var EG_COURSE = [
         text: [
           "Queen against rook is a win, but one of the hardest technical tasks in chess: the defender keeps the rook near the king and looks for checks, pins and stalemates. The method is to drive the king to the edge, then aim for <b>Philidor's position</b>, where the defender is in zugzwang and the rook must leave the king to be forked by the queen.",
           "Practical rules: keep your king and queen close to each other so the rook cannot fork or skewer them. Use checks only when they gain something. Look for <b>queen forks</b> of king and rook; most wins end that way.",
-          "Within 50 moves, a careful defender can make it very difficult. Practise until the method is automatic."
+          "Within 50 moves, a careful defender can make it very difficult. Practice until the method is automatic."
         ],
         diagrams: [
           { fen: "8/8/4k3/2r5/8/8/8/3QK3", cap: "Queen against rook in the open. Bring the king forward, keep the queen and king together, and push the black king to an edge.", hl: ["d1"] }
