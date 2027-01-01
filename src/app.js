@@ -310,7 +310,7 @@ function renderBuild(panel, bar) {
       h('button', { class: 'btn quiet tiny', onclick: render }, 'Keep it'));
   } }, `Clear ${sideName(S.side)} repertoire…`));
   panel.append(h('details', { class: 'sec' }, h('summary', {}, 'Paste lines'),
-    h('p', { class: 'ask' }, `Each row is played from the start and added to your ${sideName(S.side)} repertoire. Variations in a PGN are skipped, so give each one its own row.`), ta,
+    h('p', { class: 'ask' }, `Each row is played from the start and added to your ${sideName(S.side)} repertoire. A PGN's side variations are added too, so you can paste a whole course chapter.`), ta,
     h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn', onclick: () => bulkAdd(ta.value) }, 'Add lines')),
     h('div', { style: 'margin-top:14px' }, clearRow)));
 }
@@ -332,16 +332,15 @@ function holesSection() {
 // Save one suggested move from here, along with the line that leads to it.
 function saveBtn(san, tag) { return h('span', { class: 'row', style: 'gap:8px;flex-wrap:nowrap' }, tag ? h('span', { class: 'tag ' + (tag === 'gap' ? 'gap' : 'dim') }, tag) : null, h('button', { class: 'btn quiet tiny', onclick: () => saveLine(S.path.concat(san)) }, '+ Save')); }
 function bulkAdd(text) {
-  const rep = S.rep[S.side]; let added = 0, lines = 0;
-  const rows = /\[\w+ "/.test(text) ? splitPgn(text) : text.split(/\n+/);
+  const rep = S.rep[S.side]; let added = 0, lines = 0, vars = 0;
+  const rows = /\[\w+ "/.test(text) ? splitPgn(text) : /[(]/.test(text) ? [text] : text.split(/\n+/);
   for (const row of rows) {
-    const { moves } = parseGame(row, 60); if (!moves.length) continue; lines++;
-    const c = new Chess();
-    for (const s of moves) { const k = posKey(c.fen()); if (!rep.has(k)) rep.set(k, []); if (!rep.get(k).includes(s)) { rep.get(k).push(s); added++; } c.move(s); }
+    const r = pgnEdges(row); if (!r.edges.length) continue; lines++; vars += r.vars;
+    for (const [k, s] of r.edges) { if (!rep.has(k)) rep.set(k, []); if (!rep.get(k).includes(s)) { rep.get(k).push(s); added++; } }
   }
   if (!lines) return toast('No moves found. Write them like 1. e4 e5 2. Nf3');
   save('rep-' + S.side); refresh(); render();
-  toast(`Read ${lines} line${lines === 1 ? '' : 's'}, added ${added} new move${added === 1 ? '' : 's'}`);
+  toast(`Read ${lines} line${lines === 1 ? '' : 's'}${vars ? ` with ${vars} variation${vars === 1 ? '' : 's'}` : ''}, added ${added} new move${added === 1 ? '' : 's'}`);
 }
 
 // ---------- Gaps ----------

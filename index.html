@@ -2671,6 +2671,26 @@ function parseGame(text, maxPly) {
   for (const t of toks) { if (moves.length >= maxPly) break; const m = c.move(t, { sloppy: true }); if (!m) break; moves.push(m.san); }
   return { hdr, moves, toks };
 }
+// Every move in a PGN, side variations included (nested too), as [posKey, san] pairs.
+// Honours a FEN header. A branch stops at the first move it cannot play.
+function pgnEdges(text) {
+  const hdr = {}; text.replace(/\[(\w+)\s+"([^"]*)"\]/g, (_, k, v) => { hdr[k] = v; });
+  const start = hdr.FEN || 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+  const body = text.replace(/\[[^\]]*\]/g, ' ').replace(/\{[^}]*\}/g, ' ').replace(/;[^\n]*/g, ' ')
+    .replace(/\$\d+/g, ' ').replace(/\d+\.(\.\.)?/g, ' ').replace(/(1-0|0-1|1\/2-1\/2|\*)/g, ' ')
+    .replace(/[()]/g, m => ` ${m} `);
+  const edges = []; const stack = []; let cur = new Chess(start), prev = null, dead = false, vars = 0;
+  for (let t of body.split(/\s+/).filter(Boolean)) {
+    if (t === '(') { stack.push({ fen: cur.fen(), prev, dead }); vars++; dead = dead || !prev; cur = new Chess(prev || start); prev = null; continue; }
+    if (t === ')') { const s = stack.pop(); if (!s) continue; cur = new Chess(s.fen); prev = s.prev; dead = s.dead; continue; }
+    if (dead) continue;
+    t = t.replace(/[!?]+$/, ''); if (!t) continue;
+    const f = cur.fen(); const m = cur.move(t, { sloppy: true });
+    if (!m) { dead = true; continue; }
+    edges.push([posKey(f), m.san]); prev = f;
+  }
+  return { edges, vars };
+}
 // chess.com buckets by estimated duration: base + 40 x increment.
 function timeClass(tc) {
   if (!tc || tc === '-') return 'other';
@@ -3533,7 +3553,7 @@ function renderBuild(panel, bar) {
       h('button', { class: 'btn quiet tiny', onclick: render }, 'Keep it'));
   } }, `Clear ${sideName(S.side)} repertoire…`));
   panel.append(h('details', { class: 'sec' }, h('summary', {}, 'Paste lines'),
-    h('p', { class: 'ask' }, `Each row is played from the start and added to your ${sideName(S.side)} repertoire. Variations in a PGN are skipped, so give each one its own row.`), ta,
+    h('p', { class: 'ask' }, `Each row is played from the start and added to your ${sideName(S.side)} repertoire. A PGN's side variations are added too, so you can paste a whole course chapter.`), ta,
     h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn', onclick: () => bulkAdd(ta.value) }, 'Add lines')),
     h('div', { style: 'margin-top:14px' }, clearRow)));
 }
@@ -3555,16 +3575,15 @@ function holesSection() {
 // Save one suggested move from here, along with the line that leads to it.
 function saveBtn(san, tag) { return h('span', { class: 'row', style: 'gap:8px;flex-wrap:nowrap' }, tag ? h('span', { class: 'tag ' + (tag === 'gap' ? 'gap' : 'dim') }, tag) : null, h('button', { class: 'btn quiet tiny', onclick: () => saveLine(S.path.concat(san)) }, '+ Save')); }
 function bulkAdd(text) {
-  const rep = S.rep[S.side]; let added = 0, lines = 0;
-  const rows = /\[\w+ "/.test(text) ? splitPgn(text) : text.split(/\n+/);
+  const rep = S.rep[S.side]; let added = 0, lines = 0, vars = 0;
+  const rows = /\[\w+ "/.test(text) ? splitPgn(text) : /[(]/.test(text) ? [text] : text.split(/\n+/);
   for (const row of rows) {
-    const { moves } = parseGame(row, 60); if (!moves.length) continue; lines++;
-    const c = new Chess();
-    for (const s of moves) { const k = posKey(c.fen()); if (!rep.has(k)) rep.set(k, []); if (!rep.get(k).includes(s)) { rep.get(k).push(s); added++; } c.move(s); }
+    const r = pgnEdges(row); if (!r.edges.length) continue; lines++; vars += r.vars;
+    for (const [k, s] of r.edges) { if (!rep.has(k)) rep.set(k, []); if (!rep.get(k).includes(s)) { rep.get(k).push(s); added++; } }
   }
   if (!lines) return toast('No moves found. Write them like 1. e4 e5 2. Nf3');
   save('rep-' + S.side); refresh(); render();
-  toast(`Read ${lines} line${lines === 1 ? '' : 's'}, added ${added} new move${added === 1 ? '' : 's'}`);
+  toast(`Read ${lines} line${lines === 1 ? '' : 's'}${vars ? ` with ${vars} variation${vars === 1 ? '' : 's'}` : ''}, added ${added} new move${added === 1 ? '' : 's'}`);
 }
 
 // ---------- Gaps ----------
