@@ -1,5 +1,5 @@
 // ---------- Stockfish (WebAssembly, runs in a worker) ----------
-const ENGINE_URL = 'engine/stockfish-18-lite-single.js';
+const ENGINE_URL = (window.PS_BASE || '') + 'engine/stockfish-18-lite-single.js';
 const Eng = { w: null, state: 'off', job: null, next: null };
 function enginePost(cmd) { if (Eng.w) Eng.w.postMessage(cmd); }
 function engineStart() {

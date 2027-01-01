@@ -14,8 +14,10 @@ const pct = (pts, n) => n ? Math.round(100 * pts / n) + '%' : 'n/a';
 const sideName = s => s === 'w' ? 'White' : 'Black';
 const lineText = path => path.map((s, i) => (i % 2 === 0 ? (i / 2 + 1) + '.' : '') + s).join(' ') || 'the start';
 
+// The root app is openings only; classic/ keeps the full app with the daily plan, story and endgames.
+const OPEN = window.PS_MODE === 'openings';
 const S = {
-  side: 'w', tab: 'today',
+  side: 'w', tab: OPEN ? 'home' : 'today',
   settings: { mins: 40, cls: 'auto', rush: null }, plans: {}, stats: null,
   rep: { w: new Map(), b: new Map() }, draft: { w: new Map(), b: new Map() }, notes: { w: {}, b: {} }, record: false,
   games: [], username: '', cards: {},
@@ -140,7 +142,7 @@ function refresh() {
   D.weak = weaknesses(D.profile, D.gapsBoth, D.linesBoth);
   const gc = D.gaps.list.filter(g => g.type !== 'short').length + D.ends.length;
   $('#count-gaps').textContent = gc ? String(gc) : '';
-  const dc = (D.lines.length ? D.due.length : 0) + mpDue().length; $('#count-drill').textContent = dc ? String(dc) : '';
+  const dc = (D.lines.length ? D.due.length : 0) + (OPEN ? 0 : mpDue().length); $('#count-drill').textContent = dc ? String(dc) : '';
 }
 
 // ---------- Board ----------
@@ -245,12 +247,16 @@ function renderBuild(panel, bar) {
   panel.append(h('section', { class: 'sec recbar' + (S.record ? ' on' : '') },
     h('button', { class: 'btn' + (S.record ? '' : ' quiet'), 'aria-pressed': String(S.record), onclick: () => { S.record = !S.record; LS.set('record', S.record); if (S.record && S.path.length && S.path.some((_, i) => !inPrep(S.path, i))) saveLine(S.path); else render(); } }, S.record ? '● Recording' : 'Record as I play'),
     h('p', { class: 'note' }, S.record ? 'Saving every move you play. Back, then another move, adds a sideline.' : 'Saves every move you play, handy while following a video.')));
+  const fresh = D.lines.filter(l => !S.cards[lineId(l)]);
+  if (fresh.length) panel.append(h('div', { class: 'learnbar' },
+    h('span', { class: 'lb-text' }, h('b', {}, String(fresh.length)), fresh.length === 1 ? ' new line to learn' : ' new lines to learn'),
+    h('button', { class: 'btn tiny', onclick: () => { S.tab = 'drill'; S.drill = null; goTo([]); render(); startDrill(fresh); } }, 'Learn now')));
   const line = h('div', { class: 'moveline' });
   if (!S.path.length) line.append(h('span', { class: 'empty' }, 'Starting position. Play a move or pick one below to look at it.'));
   const saved = S.path.map((_, i) => inPrep(S.path, i)); const firstOff = saved.indexOf(false);
   S.path.forEach((s, i) => { if (i % 2 === 0) line.append(h('span', { class: 'no' }, (i / 2 + 1) + '.')); line.append(h('button', { class: (i === S.path.length - 1 ? 'cur ' : '') + (saved[i] ? '' : 'unsaved'), onclick: nav(S.path.slice(0, i + 1)) }, s)); });
   const lineSec = h('section', { class: 'sec' }, h('h2', {}, 'Current line'), line);
-  if (firstOff >= 0) { const n = S.path.length - firstOff; lineSec.append(h('div', { class: 'savebar slim', title: 'Only saved moves count in Gaps, Drill and your daily plan.' },
+  if (firstOff >= 0) { const n = S.path.length - firstOff; lineSec.append(h('div', { class: 'savebar slim', title: OPEN ? 'Only saved moves count in Gaps and Practice.' : 'Only saved moves count in Gaps, Drill and your daily plan.' },
     h('span', { class: 'sb-text' }, n > 1 ? `${n} moves not saved` : 'Not saved yet'),
     h('button', { class: 'btn tiny', onclick: () => saveLine(S.path) }, 'Save line'),
     h('button', { class: 'btn quiet tiny', onclick: nav(S.path.slice(0, firstOff)) }, 'Undo'))); }
@@ -315,13 +321,18 @@ function renderBuild(panel, bar) {
     h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn', onclick: () => bulkAdd(ta.value) }, 'Add lines'), pgnImportBtn('Or import a .pgn file')),
     h('div', { style: 'margin-top:14px' }, clearRow)));
 }
+// Holes from the last lichess scan that are still open: the line leading there is saved, the reply is not.
+function openHoles(side) {
+  const rep = S.rep[side]; const xs = S.xgaps[side] || [];
+  return xs.filter(g => { const c = new Chess(); for (const s of g.path) { if (!(rep.get(posKey(c.fen())) || []).includes(s)) return false; c.move(s); } return !(rep.get(posKey(c.fen())) || []).includes(g.san); }).sort((a, b) => b.reach - a.reach);
+}
 // The most-reached replies you have no answer for, from the last lichess scan on Gaps. Answered ones drop off as you save.
 function holesSection() {
   const side = S.side; const rep = S.rep[side]; const xs = S.xgaps[side];
   const sec = h('section', { class: 'sec' }, h('h2', {}, `Biggest holes in your ${sideName(side)} prep`));
   if (!xs) return sec.append(h('p', { class: 'ask' }, 'Common replies at your level that you have no answer for yet. Run the lichess check once to list them here.'),
     h('div', { class: 'row' }, h('button', { class: 'btn quiet', onclick: () => { S.tab = 'gaps'; render(); } }, 'Check on the Gaps tab'))), sec;
-  const open = xs.filter(g => { const c = new Chess(); for (const s of g.path) { if (!(rep.get(posKey(c.fen())) || []).includes(s)) return false; c.move(s); } return !(rep.get(posKey(c.fen())) || []).includes(g.san); }).sort((a, b) => b.reach - a.reach).slice(0, 5);
+  const open = openHoles(side).slice(0, 5);
   const ul = h('ul', { class: 'list' });
   for (const g of open) ul.append(h('li', { class: 'item' },
     h('button', { class: 'go', onclick: nav(g.path.concat(g.san)) }, h('span', { class: 'san' }, g.san),
@@ -351,10 +362,17 @@ function bulkAdd(text) {
 }
 
 // ---------- Gaps ----------
+async function runScan(side) {
+  if (S.scanning) return;
+  S.scanning = { side, n: 0 }; render();
+  try { const r = await scanExplorerGaps(side, n => { S.scanning.n = n; for (const p of document.querySelectorAll('.scanprog')) p.textContent = `Checked ${n} positions on lichess…`; const q = $('#rw-scan'); if (q) q.textContent = `Checked ${n} positions on lichess…`; }); S.xgaps[side] = r; LS.set('xgaps-' + side, r); LS.set('xgaps-at-' + side, Date.now()); toast(`Found ${r.length} gap${r.length === 1 ? '' : 's'} at your level`); }
+  catch (e) { toast(explorerError(e)); }
+  S.scanning = null; refresh(); render();
+}
 function renderGaps(panel, bar) {
   const G = D.gaps; const sn = sideName(S.side);
   panel.append(h('section', { class: 'sec' }, h('h3', {}, `Gaps in your ${sn} repertoire`),
-    h('p', { class: 'ask' }, S.games.length ? `Checked against your ${G.games} games as ${sn}. The gaps you meet most often come first.` : 'Import your chess.com games on the Games tab to rank gaps by how often you actually face them.')));
+    h('p', { class: 'ask' }, S.games.length ? `Checked against your ${G.games} games as ${sn}. The gaps you meet most often come first.` : OPEN ? 'Link your lichess or chess.com account in Settings to rank gaps by how often you actually face them.' : 'Import your chess.com games on the Games tab to rank gaps by how often you actually face them.')));
   if (G.games) panel.append(h('div', { class: 'stats' },
     h('div', { class: 'stat' }, h('b', {}, String(G.games)), h('span', {}, 'games as ' + sn)),
     h('div', { class: 'stat' }, h('b', {}, (G.avgBook / 2).toFixed(1)), h('span', {}, 'moves in prep, on average')),
@@ -362,11 +380,7 @@ function renderGaps(panel, bar) {
   // Explorer scan
   const xs = S.xgaps[S.side];
   const xsec = h('section', { class: 'sec' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('h2', { style: 'margin:0' }, 'Common replies you have not covered'),
-    h('button', { class: 'btn tiny', disabled: !!S.scanning, onclick: async () => {
-      S.scanning = { side: S.side, n: 0 }; render(); const side = S.side;
-      try { const r = await scanExplorerGaps(side, n => { S.scanning.n = n; const p = $('#rw-scan'); if (p) p.textContent = `Checked ${n} positions on lichess…`; }); S.xgaps[side] = r; LS.set('xgaps-' + side, r); toast(`Found ${r.length} gap${r.length === 1 ? '' : 's'} at your level`); }
-      catch (e) { toast(explorerError(e)); }
-      S.scanning = null; refresh(); render(); } }, xs ? 'Scan again' : 'Scan with lichess')));
+    h('button', { class: 'btn tiny', disabled: !!S.scanning, onclick: () => runScan(S.side) }, xs ? 'Scan again' : 'Scan with lichess')));
   xsec.append(h('p', { class: 'ask', id: 'rw-scan' }, S.scanning ? `Checked ${S.scanning.n} positions on lichess…` : `Looks at every position in your ${sn} prep where it is their move, and lists the replies players at your level (${explorerParams().label}) actually choose that you have no answer for.`));
   if (xs && xs.length) {
     const xl = h('div', { class: 'gaps' });
@@ -498,11 +512,11 @@ function renderSettings() {
   const liTok = h('input', { type: 'password', id: 'set-litoken', value: S.settings.lichessToken || '', placeholder: 'lip_…', autocomplete: 'off' });
   const tokState = !S.settings.lichessToken ? ['dim', 'No token yet: games and Storm sync, but puzzles cannot be read.'] : L.puzzleErr === 'scope' ? ['gap', 'This token cannot read puzzles. Create a new one with the link below.'] : L.tokenOk ? ['ok', 'Token works: your puzzles are read each sync.'] : ['dim', 'Token saved. It is checked on the next sync.'];
   const li = h('section', { class: 'card acard' },
-    h('div', { class: 'cardhead' }, h('div', { class: 'row' }, h('span', { class: 'srcdot s-lichess' }), h('b', { class: 'aname' }, 'lichess')), h('span', { class: 'tag ' + (liU ? 'ok' : 'warn') }, liU ? 'Linked' : 'Needed for the daily plan')),
-    h('p', { class: 'ask' }, 'Your daily plan runs on lichess. It sets your puzzles, Puzzle Storm and games, then reads lichess to tick them off and keep your history.'),
-    field('Username', liName), field('API token', liTok, h('a', { class: 'note', href: LI_TOKEN_URL, target: '_blank', rel: 'noopener' }, 'Create a token with puzzle access ↗')),
-    h('p', { class: 'note' }, 'On lichess, keep “Read puzzle activity” ticked, press Create, and copy the token here. It is saved in this browser only.'),
-    liU ? h('p', { class: 'tag ' + tokState[0], style: 'white-space:normal' }, tokState[1]) : null,
+    h('div', { class: 'cardhead' }, h('div', { class: 'row' }, h('span', { class: 'srcdot s-lichess' }), h('b', { class: 'aname' }, 'lichess')), h('span', { class: 'tag ' + (liU ? 'ok' : 'warn') }, liU ? 'Linked' : OPEN ? 'Recommended' : 'Needed for the daily plan')),
+    h('p', { class: 'ask' }, OPEN ? 'Your lichess games show where you leave your prep and which replies you meet without an answer.' : 'Your daily plan runs on lichess. It sets your puzzles, Puzzle Storm and games, then reads lichess to tick them off and keep your history.'),
+    field('Username', liName), OPEN ? null : field('API token', liTok, h('a', { class: 'note', href: LI_TOKEN_URL, target: '_blank', rel: 'noopener' }, 'Create a token with puzzle access ↗')),
+    OPEN ? null : h('p', { class: 'note' }, 'On lichess, keep “Read puzzle activity” ticked, press Create, and copy the token here. It is saved in this browser only.'),
+    liU && !OPEN ? h('p', { class: 'tag ' + tokState[0], style: 'white-space:normal' }, tokState[1]) : null,
     liU ? h('p', { class: 'note' }, `${S.games.filter(g => srcOf(g) === 'lichess').length} games${L.puzzle ? ` · puzzle rating ${L.puzzle}` : ''}${L.storm ? ` · Storm best ${L.storm}` : ''} · synced ${ago(L.fetched)}`) : null,
     h('div', { class: 'row', style: 'margin-top:12px' },
       h('button', { class: 'btn', disabled: !!S.syncing, onclick: async () => { const u = liName.value.trim(); if (!u) return toast('Enter your lichess username'); S.syncing = true; renderSettings(); const ok = await linkLichess(u, liTok.value.trim()); S.syncing = false; render(); if (ok) toast('lichess linked and synced'); } }, S.syncing ? 'Syncing…' : liU ? 'Save and sync' : 'Link lichess'),
@@ -512,7 +526,7 @@ function renderSettings() {
   const ccName = h('input', { type: 'text', id: 'set-ccuser', value: S.username || '', placeholder: 'e.g. TechMate007', autocomplete: 'off' });
   const cc = h('section', { class: 'card acard' },
     h('div', { class: 'cardhead' }, h('div', { class: 'row' }, h('span', { class: 'srcdot s-chesscom' }), h('b', { class: 'aname' }, 'chess.com')), h('span', { class: 'tag ' + (S.username ? 'ok' : 'dim') }, S.username ? 'Linked' : 'Optional')),
-    h('p', { class: 'ask' }, 'Your chess.com games feed your story, gaps and openings. chess.com does not share puzzle history, so the plan’s puzzles run on lichess.'),
+    h('p', { class: 'ask' }, OPEN ? 'Your chess.com games are checked against your repertoire too.' : 'Your chess.com games feed your story, gaps and openings. chess.com does not share puzzle history, so the plan’s puzzles run on lichess.'),
     field('Username', ccName),
     S.username ? h('p', { class: 'note' }, `${S.games.filter(g => srcOf(g) === 'chesscom').length} games${S.stats && S.stats.rush ? ` · Rush best ${S.stats.rush}` : ''} · synced ${ago(S.lastSync)}`) : null,
     h('div', { class: 'row', style: 'margin-top:12px' },
@@ -525,7 +539,9 @@ function renderSettings() {
   // Plan + engine
   const setRow = (label, opts, cur, fn) => h('div', { class: 'setrow' }, h('span', { class: 'note' }, label), h('div', { class: 'seg' }, opts.map(([v, l]) => h('button', { 'aria-pressed': String(cur === v), onclick: () => fn(v) }, l))));
   const changed = () => { save('settings'); ensurePlan(true); render(); };
-  box.append(h('section', { class: 'sec setsec' }, h('h2', {}, 'Daily plan'),
+  if (OPEN) box.append(h('section', { class: 'sec setsec' }, h('h2', {}, 'Board'),
+    setRow('Engine', [[true, 'On'], [false, 'Off']], S.settings.engine !== false, v => { S.settings.engine = v; save('settings'); render(); })));
+  else box.append(h('section', { class: 'sec setsec' }, h('h2', {}, 'Daily plan'),
     setRow('Usual time', [[20, '20 min'], [40, '40 min'], [60, '1 hour'], [90, '90 min'], [120, '2 hours'], [180, '3 hours']], S.settings.mins, v => { S.settings.mins = v; changed(); }),
     setRow('Games to play', [['auto', 'Auto'], ['rapid', 'Rapid'], ['blitz', 'Blitz'], ['bullet', 'Bullet']], S.settings.cls, v => { S.settings.cls = v; changed(); }),
     setRow('Engine', [[true, 'On'], [false, 'Off']], S.settings.engine !== false, v => { S.settings.engine = v; save('settings'); render(); })));
@@ -548,6 +564,12 @@ function renderSettings() {
       field('Your name in the file', who), h('div', { style: 'margin:10px 0 8px' }, file), ta,
       h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn', onclick: () => ta.value.trim() ? importText(ta.value, who.value.trim()) : toast('Choose a .pgn file or paste PGN first') }, 'Import'))),
     h('div', { style: 'margin-top:14px' }, rm)));
+  if (OPEN) box.append(h('section', { class: 'sec' }, h('h2', {}, 'Classic Pawnstorm'),
+    h('p', { class: 'ask' }, 'The older full app, with the daily plan, your story, game review and the endgame course, is still there. It reads the same saved data, so your repertoire shows in both.'),
+    h('div', { class: 'row' }, h('a', { class: 'btn quiet', href: 'classic/' }, 'Open classic Pawnstorm'))));
+  else box.append(h('section', { class: 'sec' }, h('h2', {}, 'Openings app'),
+    h('p', { class: 'ask' }, 'The simpler openings-only Pawnstorm: repertoire, practice and gaps.'),
+    h('div', { class: 'row' }, h('a', { class: 'btn quiet', href: '../' }, 'Open the openings app'))));
 }
 
 // ---------- Drill (same rules as the model-line trainer) ----------
@@ -560,8 +582,25 @@ function startDrill(pool) {
 function loadLine() {
   const d = S.drill; const line = d.queue[d.i];
   if (!line) { d.done = true; render(); return; }
-  Object.assign(d, { line, ply: 0, game: new Chess(), wrong: 0, mistakes: 0, sheet: [], note: null, busy: false, finished: false });
-  S.hint = null; S.sel = null; render(); autoReply();
+  // A line you have never practised is walked through first: each of your moves is shown, you play it, then you play the whole line from memory.
+  const learn = !d.recall && !S.cards[lineId(line)];
+  Object.assign(d, { line, ply: 0, game: new Chess(), wrong: 0, mistakes: 0, sheet: [], note: null, busy: false, finished: false, learn, known: learn ? knownMoves() : null });
+  d.recall = false;
+  S.hint = null; S.sel = null; learnHint(d); render(); autoReply();
+}
+// Moves that belong to a line you have already practised: the walkthrough lets you play those without showing them.
+function knownMoves() {
+  const set = new Set();
+  for (const l of D.lines) { if (!S.cards[lineId(l)]) continue; const c = new Chess(); for (const s of l) { set.add(posKey(c.fen()) + '|' + s); if (!c.move(s)) break; } }
+  return set;
+}
+function learnHint(d) {
+  if (!d.learn || d.ply >= d.line.length || d.game.turn() !== S.side) return;
+  const want = d.line[d.ply]; const n = noteAt(S.side, d.game.fen());
+  if (d.known && d.known.has(posKey(d.game.fen()) + '|' + want) && !d.wrong) { S.hint = null; d.note = { cls: 'tip', text: 'You know this part already. Play your move.' }; return; }
+  const m = new Chess(d.game.fen()).move(want); S.hint = m ? { from: m.from, to: m.to } : null;
+  const c = new Chess(d.game.fen()); c.move(want); const after = noteAt(S.side, c.fen());
+  d.note = { cls: 'tip', text: `New move: play ${want}.` + (after ? ' ' + after : n ? ' ' + n : '') };
 }
 function autoReply() {
   const d = S.drill;
@@ -571,7 +610,7 @@ function autoReply() {
   setTimeout(() => {
     if (S.drill !== d) return;
     const san = d.line[d.ply]; d.game.move(san); d.sheet.push({ san, ann: null }); d.ply++; d.busy = false;
-    const n = drillNote(d); if (n) d.note = n;
+    const n = drillNote(d); if (n) d.note = n; learnHint(d);
     if (d.ply >= d.line.length) finishLine(); else render();
   }, 620);
 }
@@ -579,8 +618,9 @@ function drillMove(san) {
   const d = S.drill; const want = d.line[d.ply];
   if (san === want) {
     d.game.move(san); d.sheet.push({ san, ann: d.wrong ? 'slow' : 'best' }); d.ply++; d.wrong = 0; S.hint = null;
-    d.note = drillNote(d); render(); autoReply(); return;
+    d.note = drillNote(d); learnHint(d); render(); autoReply(); return;
   }
+  if (d.learn) { d.wrong++; const m = new Chess(d.game.fen()).move(want); S.hint = m ? { from: m.from, to: m.to } : null; d.note = { cls: 'miss', text: `Not this time. This line plays ${want}, marked on the board.` }; render(); return; }
   const alt = (S.rep[S.side].get(posKey(d.game.fen())) || []).includes(san);
   if (alt) { d.note = { cls: 'miss', text: `${san} is in your prep too, but this line goes the other way. Find the other move.` }; render(); return; }
   d.wrong++; if (d.wrong === 1) d.mistakes++;
@@ -596,6 +636,7 @@ function showMove() {
 }
 function finishLine() {
   const d = S.drill; if (d.finished) return; d.finished = true;
+  if (d.learn) { S.hint = null; d.note = { cls: 'payoff', text: 'Walkthrough done. Now play the same line from memory to lock it in.' }; render(); return; }
   const id = lineId(d.line); S.cards[id] = schedule(S.cards[id], d.mistakes, Date.now()); save('cards');
   d.tally[d.mistakes ? 'missed' : 'clean']++; d.results.push({ label: lineText(d.line), good: !d.mistakes });
   const iv = S.cards[id].iv;
@@ -605,18 +646,20 @@ function finishLine() {
 }
 function renderDrill(panel, bar) {
   const nMp = mpDue().length;
-  panel.append(h('div', { class: 'seg', style: 'margin-bottom:14px' }, [['lines', 'Opening lines'], ['mistakes', 'My mistakes' + (nMp ? ` (${nMp})` : '')], ['threats', 'Threat check'], ['loose', 'Loose pieces']].map(([v, l]) => h('button', { 'aria-pressed': String(S.drillMode === v), onclick: () => { if (S.drillMode === v) return; S.drillMode = v; S.drill = null; S.mp = null; S.th = null; S.lp = null; S.batch = false; S.hint = null; S.sel = null; render(); } }, l))));
+  if (!OPEN) panel.append(h('div', { class: 'seg', style: 'margin-bottom:14px' }, [['lines', 'Opening lines'], ['mistakes', 'My mistakes' + (nMp ? ` (${nMp})` : '')], ['threats', 'Threat check'], ['loose', 'Loose pieces']].map(([v, l]) => h('button', { 'aria-pressed': String(S.drillMode === v), onclick: () => { if (S.drillMode === v) return; S.drillMode = v; S.drill = null; S.mp = null; S.th = null; S.lp = null; S.batch = false; S.hint = null; S.sel = null; render(); } }, l))));
   if (S.drillMode === 'mistakes') return renderMistakes(panel, bar);
   if (S.drillMode === 'threats') return renderThreats(panel, bar);
   if (S.drillMode === 'loose') return renderLoose(panel, bar);
   const d = S.drill; const sn = sideName(S.side);
   if (!d) {
     const branch = S.path.length ? allLines(S.rep[S.side], S.path) : [];
+    const fresh = D.due.filter(l => !S.cards[lineId(l)]), rev = D.due.filter(l => S.cards[lineId(l)]);
     panel.append(h('section', { class: 'sec' },
-      h('h3', {}, D.due.length ? `${D.due.length} line${D.due.length > 1 ? 's' : ''} due` : (D.lines.length ? 'Nothing due right now' : 'No lines yet')),
-      h('p', { class: 'ask' }, `The board plays your opponents’ moves; you play your ${sn} prep from memory. Clean lines come back later each time. A slip brings the line back in 10 minutes.`),
+      h('h3', {}, D.due.length ? [rev.length ? `${rev.length} to review` : '', rev.length && fresh.length ? ', ' : '', fresh.length ? `${fresh.length} new to learn` : ''].join('') : (D.lines.length ? 'Nothing due right now' : 'No lines yet')),
+      h('p', { class: 'ask' }, `New lines start with a walkthrough: the board shows each of your moves and you play it, then you play the line again from memory. After that the board plays your opponents’ moves and you play your ${sn} prep from memory. Clean lines come back later each time; a slip brings the line back in 10 minutes.`),
       h('div', { class: 'row' },
-        h('button', { class: 'btn', onclick: () => startDrill(D.due), disabled: !D.due.length }, 'Drill due lines'),
+        fresh.length ? h('button', { class: 'btn', onclick: () => startDrill(fresh) }, `Learn ${fresh.length} new`) : null,
+        h('button', { class: 'btn' + (fresh.length ? ' quiet' : ''), onclick: () => startDrill(rev.length ? rev : D.due), disabled: !D.due.length }, rev.length ? `Review ${rev.length} due` : 'Practise due lines'),
         h('button', { class: 'btn quiet', onclick: () => startDrill(D.lines), disabled: !D.lines.length }, `All ${D.lines.length}`),
         branch.length ? h('button', { class: 'btn quiet', onclick: () => startDrill(branch) }, `Only after ${lineText(S.path)}`) : null)));
     const ul = h('ul', { class: 'list' }); const now = Date.now();
@@ -645,13 +688,15 @@ function renderDrill(panel, bar) {
     sheet.append(h('li', {}, h('span', { class: 'no' }, (i / 2 + 1) + '.'), cell(d.sheet[i]), cell(d.sheet[i + 1])));
   }
   panel.append(h('section', { class: 'sec' },
-    h('h2', {}, `Line ${d.i + 1} of ${d.queue.length}`),
-    h('p', { class: 'who ' + (mine && !d.finished ? 'mine' : 'theirs') }, d.finished ? 'Line complete.' : mine ? `${sn} to play. Find your prep move.` : 'Your opponent is thinking…'),
+    h('div', { class: 'row', style: 'justify-content:space-between' }, h('h2', { style: 'margin:0' }, `Line ${d.i + 1} of ${d.queue.length}`), h('span', { class: 'tag ' + (d.learn ? 'warn' : 'ok') }, d.learn ? 'Learn: walkthrough' : S.cards[lineId(d.line)] ? 'Review' : 'From memory')),
+    lineLabel(S.side, d.line) ? h('p', { class: 'note' }, lineLabel(S.side, d.line)) : null,
+    h('p', { class: 'who ' + (mine && !d.finished ? 'mine' : 'theirs') }, d.finished ? 'Line complete.' : mine ? (d.learn ? `${sn} to play. Play the marked move.` : `${sn} to play. Find your prep move.`) : 'Your opponent is thinking…'),
     h('p', { class: 'lnote ' + (d.note ? d.note.cls : '') }, d.note ? d.note.text : ''),
     d.finished && noteAt(S.side, d.game.fen()) ? h('p', { class: 'lnote tip' }, noteAt(S.side, d.game.fen())) : null,
     h('div', { class: 'row' },
-      d.finished ? h('button', { class: 'btn', onclick: () => { d.i++; loadLine(); } }, d.i + 1 < d.queue.length ? 'Next line' : 'See how you did')
-        : h('button', { class: 'btn quiet', onclick: showMove, disabled: !mine }, 'Show the move'),
+      d.finished && d.learn ? h('button', { class: 'btn', onclick: () => { d.recall = true; loadLine(); } }, 'Now from memory')
+      : d.finished ? h('button', { class: 'btn', onclick: () => { d.i++; loadLine(); } }, d.i + 1 < d.queue.length ? 'Next line' : 'See how you did')
+        : d.learn ? null : h('button', { class: 'btn quiet', onclick: showMove, disabled: !mine }, 'Show the move'),
       h('button', { class: 'btn quiet', onclick: () => { S.drill = null; S.hint = null; render(); } }, 'Leave drill'))));
   panel.append(h('section', { class: 'sec' }, h('h2', {}, 'Score sheet'), d.sheet.length ? sheet : h('p', { class: 'empty' }, 'Moves appear here as you play.')));
 }
@@ -1008,16 +1053,108 @@ function renderToday() {
   box.append(left, right);
 }
 
+// ---------- Home (openings app) ----------
+// One card per side: how big the repertoire is, how much of what players at your level play it covers,
+// what is due to practise, and the biggest holes. Below: where your own games left your prep.
+function goSide(sd, tab, path) { S.side = sd; S.tab = tab; S.drill = null; S.hint = null; goTo(path || []); refresh(); render(); window.scrollTo(0, 0); }
+function practise(sd) { goSide(sd, 'drill'); if (D.due.length) startDrill(D.due); }
+function coverageOf(sd) { const xs = S.xgaps[sd]; if (!xs) return null; const miss = openHoles(sd).reduce((a, g) => a + g.reach, 0); return Math.max(0, Math.min(1, 1 - miss)); }
+function ring(p) {
+  const r = 34, c = 2 * Math.PI * r, v = p == null ? 0 : p;
+  const svg = `<svg viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="${r}" class="rt"/>${p == null ? '' : `<circle cx="42" cy="42" r="${r}" class="rv" stroke-dasharray="${(c * v).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 42 42)"/>`}</svg>`;
+  const el = h('div', { class: 'ring' + (p == null ? ' none' : v >= .8 ? ' good' : v >= .5 ? ' mid' : ' low') }); el.innerHTML = svg;
+  el.append(h('b', {}, p == null ? '?' : Math.round(v * 100) + '%')); return el;
+}
+function sideCard(sd) {
+  const sn = sideName(sd); const rep = S.rep[sd];
+  let moves = 0; for (const l of rep.values()) moves += l.length;
+  const lines = allLines(rep); const now = Date.now();
+  let nNew = 0, nDue = 0; for (const l of lines) { const c = S.cards[hashStr(sd + ':' + l.join(' '))]; if (!c) nNew++; else if (c.due <= now) nDue++; }
+  const card = h('section', { class: 'hcard side-' + sd });
+  card.append(h('header', { class: 'hhead' },
+    h('span', { class: 'hking', 'aria-hidden': 'true' }, sd === 'w' ? '♔' : '♚'),
+    h('div', { class: 'grow' }, h('h2', {}, sn), h('p', { class: 'hsub' }, moves ? `${moves} move${moves === 1 ? '' : 's'} · ${lines.length} line${lines.length === 1 ? '' : 's'}` : 'Nothing saved yet')),
+    h('button', { class: 'btn quiet', onclick: () => goSide(sd, 'build') }, moves ? 'Open' : 'Start')));
+  if (!moves) {
+    card.append(h('p', { class: 'ask' }, `Play your ${sn} moves on the board and save them, or import a PGN from a course. Only what you save counts as your prep.`),
+      h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => goSide(sd, 'build') }, `Build your ${sn} repertoire`)));
+    return card;
+  }
+  // Coverage
+  const cov = coverageOf(sd); const scanning = S.scanning && S.scanning.side === sd; const at = LS.get('xgaps-at-' + sd);
+  const upTo = Math.ceil(depthTarget() / 2);
+  card.append(h('div', { class: 'hcov' }, ring(cov),
+    h('div', {},
+      h('b', { class: 'hbig' }, cov == null ? 'Coverage not checked yet' : `About ${Math.round(cov * 100)}% covered`),
+      h('p', { class: 'note scanprog' }, scanning ? `Checked ${S.scanning.n} positions on lichess…` : cov == null ? `See how much of what players at your level play you have an answer for, up to move ${upTo}.` : `of games at your level stay in your prep to move ${upTo}${at ? `, checked ${ago(at)}` : ''}.`),
+      h('button', { class: 'btn quiet tiny', disabled: !!S.scanning, onclick: () => runScan(sd) }, scanning ? 'Checking…' : cov == null ? 'Check coverage' : 'Check again'))));
+  // Practice
+  const todo = nNew + nDue;
+  card.append(h('div', { class: 'hprac' + (todo ? ' due' : '') },
+    h('div', { class: 'grow' }, h('b', { class: 'hbig' }, todo ? `${todo} line${todo === 1 ? '' : 's'} to practise` : 'All practised'),
+      h('p', { class: 'note' }, todo ? [nDue ? `${nDue} due for review` : '', nDue && nNew ? ' · ' : '', nNew ? `${nNew} new` : ''].join('') : 'Nothing is due. Lines come back as you are about to forget them.')),
+    h('button', { class: 'btn' + (todo ? '' : ' quiet'), onclick: () => todo ? practise(sd) : goSide(sd, 'drill') }, todo ? 'Practise' : 'See lines')));
+  // Holes
+  const holes = openHoles(sd).slice(0, 3);
+  if (holes.length) {
+    const ul = h('ul', { class: 'list' });
+    for (const g of holes) ul.append(h('li', { class: 'item' },
+      h('button', { class: 'go', onclick: () => goSide(sd, 'build', g.path.concat(g.san)) },
+        h('span', { class: 'san' }, g.san), h('span', { class: 'meta' }, `after ${lineText(g.path)} · ${Math.max(1, Math.round(100 * g.reach))}% of games`)),
+      h('button', { class: 'btn tiny', onclick: () => goSide(sd, 'build', g.path.concat(g.san)) }, 'Fix it')));
+    card.append(h('h3', { class: 'hh3' }, 'Biggest holes'), ul);
+  }
+  return card;
+}
+function gameMistakes(sd) {
+  const G = D.gapsBoth && D.gapsBoth[sd]; if (!G) return [];
+  return G.list.filter(g => g.type === 'dev' || g.type === 'opp' || g.type === 'nomove').slice(0, 4).map(g => ({ g, sd }));
+}
+function renderHome() {
+  const box = $('#rw-home'); box.replaceChildren();
+  const hr = new Date().getHours(); const hi = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
+  const todo = ['w', 'b'].reduce((a, sd) => a + (D.dueBoth ? D.dueBoth[sd] : 0), 0);
+  box.append(h('p', { class: 'eyebrow' }, 'Your openings'), h('h3', { class: 'plantitle' }, todo ? `${hi}. ${todo} line${todo === 1 ? '' : 's'} to practise.` : `${hi}. Nothing to practise right now.`));
+  box.append(h('div', { class: 'hcards' }, sideCard('w'), sideCard('b')));
+  // Games vs repertoire
+  const sec = h('section', { class: 'sec hgames' }, h('h2', {}, 'From your games'));
+  const linked = S.username || S.settings.lichessUser;
+  if (!S.games.length) {
+    sec.append(h('p', { class: 'ask' }, linked ? 'Your games are syncing. Mistakes against your repertoire show here.' : 'Link your lichess or chess.com account and Pawnstorm shows where your games left your prep.'),
+      linked ? null : h('div', { class: 'row' }, h('button', { class: 'btn quiet', onclick: () => { S.tab = 'settings'; render(); } }, 'Link an account')));
+  } else {
+    const items = gameMistakes('w').concat(gameMistakes('b')).sort((a, b) => b.g.games.length - a.g.games.length).slice(0, 6);
+    const TYPE = { opp: ['No answer saved', 'gap'], nomove: ['No move saved', 'gap'], dev: ['You left your prep', 'warn'] };
+    const box2 = h('div', { class: 'gaps' });
+    for (const { g, sd } of items) {
+      const [label, tag] = TYPE[g.type]; const played = [...g.played.entries()].sort((a, b) => b[1].n - a[1].n);
+      const top = played[0] ? played[0][0] : '';
+      const who = g.type === 'opp' ? 'They played ' : 'You played ';
+      box2.append(h('div', { class: 'gapi t-' + g.type },
+        h('div', {}, h('div', { class: 'row' }, h('span', { class: 'tag ' + tag }, label), h('span', { class: 'tag dim' }, 'as ' + sideName(sd))),
+          h('div', { class: 'after' }, 'After ' + lineText(g.path)),
+          h('div', { class: 'played' }, who, h('b', {}, top), g.type === 'dev' ? ['. Your prep says ', h('b', {}, g.expect.join(' or ')), '.'] : '')),
+        h('div', { class: 'act' }, h('div', { class: 'num' }, String(g.games.length), h('small', {}, g.games.length === 1 ? 'game' : 'games')),
+          h('button', { class: 'btn tiny', onclick: () => goSide(sd, 'build', g.type === 'opp' ? g.path.concat(top) : g.path) }, g.type === 'dev' ? 'Review' : 'Fix it'))));
+    }
+    if (!items.length) box2.append(h('p', { class: 'empty' }, 'Your recent games stayed in your prep until it ran out. Nice.'));
+    sec.append(h('p', { class: 'ask' }, `Checked ${S.games.length} recent games against what you have saved. The ones you meet most come first.`), box2,
+      h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn quiet', onclick: () => { S.tab = 'gaps'; render(); } }, 'See every gap')));
+  }
+  box.append(sec);
+}
+
 // ---------- Shell ----------
-const TABS = ['today', 'story', 'build', 'gaps', 'drill', 'games', 'endgames', 'settings'];
+const TABS = ['home', 'today', 'story', 'build', 'gaps', 'drill', 'games', 'endgames', 'settings'].filter(t => document.getElementById('tab-' + t));
 function render() {
   for (const t of TABS) $('#tab-' + t).setAttribute('aria-selected', String(S.tab === t));
   const eg = S.tab === 'endgames';
-  $('#rw').hidden = eg; $('#app').hidden = !eg; const flat = S.tab === 'today' || S.tab === 'story' || S.tab === 'settings';
+  $('#rw').hidden = eg; $('#app').hidden = !eg; const flat = S.tab === 'home' || S.tab === 'today' || S.tab === 'story' || S.tab === 'settings';
   const noBoard = S.tab === 'games' && !S.review; $('#rw-grid').classList.toggle('noboard', noBoard);
   $('#sidepick').hidden = eg || flat || noBoard || (S.tab === 'drill' && S.drillMode !== 'lines');
-  $('#rw-grid').hidden = flat; $('#rw-today').hidden = S.tab !== 'today'; $('#rw-story').hidden = S.tab !== 'story'; $('#rw-settings').hidden = S.tab !== 'settings';
+  $('#rw-grid').hidden = flat; $('#rw-home').hidden = S.tab !== 'home'; $('#rw-today').hidden = S.tab !== 'today'; $('#rw-story').hidden = S.tab !== 'story'; $('#rw-settings').hidden = S.tab !== 'settings';
   if (eg) return;
+  if (S.tab === 'home') return renderHome();
   if (S.tab === 'today') return renderToday();
   if (S.tab === 'story') return renderStory();
   if (S.tab === 'settings') return renderSettings();
@@ -1041,7 +1178,7 @@ document.addEventListener('keydown', e => {
   e.preventDefault(); render();
 });
 for (const t of TABS) $('#tab-' + t).addEventListener('click', () => { if (t !== 'games' && S.review && !S.review.running) S.review = null; S.tab = t; S.sel = null; if (t !== 'drill') S.hint = null; render(); });
-$('#brand-home').addEventListener('click', e => { e.preventDefault(); $('#tab-today').click(); window.scrollTo(0, 0); });
+$('#brand-home').addEventListener('click', e => { e.preventDefault(); $(OPEN ? '#tab-home' : '#tab-today').click(); window.scrollTo(0, 0); });
 for (const s of ['w', 'b']) $('#side-' + s).addEventListener('click', () => { if (S.side === s) return; S.side = s; S.drill = null; goTo([]); refresh(); render(); });
 
 if (typeof Chess === 'undefined') $('#rw-panel').append(h('p', { class: 'lnote bad' }, 'The move generator did not load. Reload the page to try again.'));
