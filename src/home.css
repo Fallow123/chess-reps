@@ -72,3 +72,6 @@
 .author .au-h { margin: 0 0 4px; font-size: calc(13px * var(--fs, 1)); letter-spacing: .08em; text-transform: uppercase; font-weight: 600; color: #9DBDFF; }
 .author .au-t { margin: 0; white-space: pre-line; color: var(--bone); font-size: calc(16.5px * var(--fs, 1)); line-height: 1.5; }
 .hcov .hbig { font-size: calc(21px * var(--fs, 1)); }
+.opname { margin: 0 0 8px; color: var(--amber); font-weight: 600; font-size: calc(17px * var(--fs, 1)); }
+.opname .eco { margin-left: 10px; color: var(--dim); font-weight: 500; font-size: calc(13px * var(--fs, 1)); }
+.mvname { display: block; color: var(--bone); font-weight: 600; }
