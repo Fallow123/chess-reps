@@ -953,6 +953,17 @@ a.brand:hover h1 { color: var(--amber); }
  }
 
 
+#rw .board { position: relative; }
+
+#rw .arrow { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+
+#rw .arrow svg { width: 100%; height: 100%; display: block; }
+
+#rw .arrow line { stroke: rgba(86,200,120,.92); }
+
+#rw .arrow polygon { fill: rgba(86,200,120,.92); }
+
+
 </style>
 
 <div class="shell">
@@ -2839,6 +2850,17 @@ function renderBoard() {
     if (f === 0) btn.append(h('span', { class: 'coord rank' }, String(rank)));
     b.append(btn);
   }
+  if (S.hint && S.hint.arrow) b.append(arrowSvg(S.hint.from, S.hint.to, flip));
+}
+// A green arrow from one square to another, drawn over the board: the move to play in a walkthrough.
+function arrowSvg(from, to, flip) {
+  const xy = sq => { let f = 'abcdefgh'.indexOf(sq[0]), r = 8 - +sq[1]; if (flip) { f = 7 - f; r = 7 - r; } return [f * 10 + 5, r * 10 + 5]; };
+  const [x1, y1] = xy(from), [x2, y2] = xy(to); const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len, uy = dy / len, ex = x2 - ux * 4.2, ey = y2 - uy * 4.2, sx = x1 + ux * 2.2, sy = y1 + uy * 2.2;
+  const px = -uy, py = ux, hw = 3.6;
+  const el = document.createElement('div'); el.className = 'arrow';
+  el.innerHTML = `<svg viewBox="0 0 80 80" aria-hidden="true"><line x1="${sx}" y1="${sy}" x2="${ex}" y2="${ey}" stroke-width="2.6" stroke-linecap="round"/><polygon points="${x2 - ux * .6},${y2 - uy * .6} ${ex + px * hw},${ey + py * hw} ${ex - px * hw},${ey - py * hw}"/></svg>`;
+  return el;
 }
 function clickSq(sq) {
   if (lpOn()) return looseClick(sq);
@@ -3004,15 +3026,19 @@ function pgnImportBtn(label = 'Import PGN file') {
   return h('span', {}, inp, h('button', { class: 'btn tiny', title: `Add every move in a .pgn file, side variations included, to your ${sideName(S.side)} repertoire`, onclick: () => inp.click() }, label));
 }
 function bulkAdd(text) {
-  const rep = S.rep[S.side]; let added = 0, lines = 0, vars = 0;
+  const rep = S.rep[S.side]; let added = 0, lines = 0, vars = 0; const before = new Set(D.lines.map(l => l.join(' ')));
   const rows = /\[\w+ "/.test(text) ? splitPgn(text) : /[(]/.test(text) ? [text] : text.split(/\n+/);
   for (const row of rows) {
     const r = pgnEdges(row); if (!r.edges.length) continue; lines++; vars += r.vars;
     for (const [k, s] of r.edges) { if (!rep.has(k)) rep.set(k, []); if (!rep.get(k).includes(s)) { rep.get(k).push(s); added++; } }
   }
   if (!lines) return toast('No moves found. Write them like 1. e4 e5 2. Nf3');
-  save('rep-' + S.side); refresh(); render();
-  toast(`Read ${lines} line${lines === 1 ? '' : 's'}${vars ? ` with ${vars} variation${vars === 1 ? '' : 's'}` : ''}, added ${added} new move${added === 1 ? '' : 's'}`);
+  save('rep-' + S.side); refresh();
+  const msg = `Read ${lines} line${lines === 1 ? '' : 's'}${vars ? ` with ${vars} variation${vars === 1 ? '' : 's'}` : ''}, added ${added} new move${added === 1 ? '' : 's'}`;
+  // Like a course: the new lines are walked through move by move straight away, then drilled from memory.
+  const fresh = D.lines.filter(l => !before.has(l.join(' ')) && !S.cards[lineId(l)]);
+  if (OPEN && fresh.length) { S.tab = 'drill'; S.drill = null; goTo([]); render(); window.scrollTo(0, 0); startDrill(fresh); toast(msg + `. Walking you through ${fresh.length === 1 ? 'it' : 'the ' + fresh.length + ' new lines'} now.`); return; }
+  render(); toast(msg);
 }
 
 // ---------- Gaps ----------
@@ -3251,10 +3277,10 @@ function knownMoves() {
 function learnHint(d) {
   if (!d.learn || d.ply >= d.line.length || d.game.turn() !== S.side) return;
   const want = d.line[d.ply]; const n = noteAt(S.side, d.game.fen());
-  if (d.known && d.known.has(posKey(d.game.fen()) + '|' + want) && !d.wrong) { S.hint = null; d.note = { cls: 'tip', text: 'You know this part already. Play your move.' }; return; }
-  const m = new Chess(d.game.fen()).move(want); S.hint = m ? { from: m.from, to: m.to } : null;
+  const known = d.known && d.known.has(posKey(d.game.fen()) + '|' + want);
+  const m = new Chess(d.game.fen()).move(want); S.hint = m ? { from: m.from, to: m.to, arrow: true } : null;
   const c = new Chess(d.game.fen()); c.move(want); const after = noteAt(S.side, c.fen());
-  d.note = { cls: 'tip', text: `New move: play ${want}.` + (after ? ' ' + after : n ? ' ' + n : '') };
+  d.note = { cls: 'tip', text: (known ? `Play ${want}, as in your other lines.` : `Play ${want}.`) + (after ? ' ' + after : n ? ' ' + n : '') };
 }
 function autoReply() {
   const d = S.drill;
@@ -3274,18 +3300,18 @@ function drillMove(san) {
     d.game.move(san); d.sheet.push({ san, ann: d.wrong ? 'slow' : 'best' }); d.ply++; d.wrong = 0; S.hint = null;
     d.note = drillNote(d); learnHint(d); render(); autoReply(); return;
   }
-  if (d.learn) { d.wrong++; const m = new Chess(d.game.fen()).move(want); S.hint = m ? { from: m.from, to: m.to } : null; d.note = { cls: 'miss', text: `Not this time. This line plays ${want}, marked on the board.` }; render(); return; }
+  if (d.learn) { d.wrong++; const m = new Chess(d.game.fen()).move(want); S.hint = m ? { from: m.from, to: m.to, arrow: true } : null; d.note = { cls: 'miss', text: `Not this time. This line plays ${want}, marked on the board.` }; render(); return; }
   const alt = (S.rep[S.side].get(posKey(d.game.fen())) || []).includes(san);
   if (alt) { d.note = { cls: 'miss', text: `${san} is in your prep too, but this line goes the other way. Find the other move.` }; render(); return; }
   d.wrong++; if (d.wrong === 1) d.mistakes++;
-  if (d.wrong >= 2) { const m = new Chess(d.game.fen()).move(want); S.hint = m ? { from: m.from, to: m.to } : null; }
+  if (d.wrong >= 2) { const m = new Chess(d.game.fen()).move(want); S.hint = m ? { from: m.from, to: m.to, arrow: true } : null; }
   d.note = { cls: 'miss', text: d.wrong >= 2 ? `Still not it. Your prep plays ${want}.` : 'That is legal, but it is not your prep. Think about what you decided here.' };
   render();
 }
 const drillNote = d => { const n = noteAt(S.side, d.game.fen()); return n ? { cls: 'tip', text: n } : null; };
 function showMove() {
   const d = S.drill; const m = new Chess(d.game.fen()).move(d.line[d.ply]); if (!m) return;
-  S.hint = { from: m.from, to: m.to }; if (!d.wrong) d.mistakes++; d.wrong = Math.max(d.wrong, 2);
+  S.hint = { from: m.from, to: m.to, arrow: true }; if (!d.wrong) d.mistakes++; d.wrong = Math.max(d.wrong, 2);
   d.note = { cls: 'miss', text: `Play ${d.line[d.ply]}.` }; render();
 }
 function finishLine() {
@@ -3344,7 +3370,7 @@ function renderDrill(panel, bar) {
   panel.append(h('section', { class: 'sec' },
     h('div', { class: 'row', style: 'justify-content:space-between' }, h('h2', { style: 'margin:0' }, `Line ${d.i + 1} of ${d.queue.length}`), h('span', { class: 'tag ' + (d.learn ? 'warn' : 'ok') }, d.learn ? 'Learn: walkthrough' : S.cards[lineId(d.line)] ? 'Review' : 'From memory')),
     lineLabel(S.side, d.line) ? h('p', { class: 'note' }, lineLabel(S.side, d.line)) : null,
-    h('p', { class: 'who ' + (mine && !d.finished ? 'mine' : 'theirs') }, d.finished ? 'Line complete.' : mine ? (d.learn ? `${sn} to play. Play the marked move.` : `${sn} to play. Find your prep move.`) : 'Your opponent is thinking…'),
+    h('p', { class: 'who ' + (mine && !d.finished ? 'mine' : 'theirs') }, d.finished ? 'Line complete.' : mine ? (d.learn ? `${sn} to play. Play the move the arrow shows.` : `${sn} to play. Find your prep move.`) : 'Your opponent is thinking…'),
     h('p', { class: 'lnote ' + (d.note ? d.note.cls : '') }, d.note ? d.note.text : ''),
     d.finished && noteAt(S.side, d.game.fen()) ? h('p', { class: 'lnote tip' }, noteAt(S.side, d.game.fen())) : null,
     h('div', { class: 'row' },
