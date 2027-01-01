@@ -243,16 +243,16 @@ function renderBuild(panel, bar) {
   const sn = sideName(S.side);
   panel.append(h('section', { class: 'sec recbar' + (S.record ? ' on' : '') },
     h('button', { class: 'btn' + (S.record ? '' : ' quiet'), 'aria-pressed': String(S.record), onclick: () => { S.record = !S.record; LS.set('record', S.record); if (S.record && S.path.length && S.path.some((_, i) => !inPrep(S.path, i))) saveLine(S.path); else render(); } }, S.record ? '● Recording' : 'Record as I play'),
-    h('p', { class: 'note' }, S.record ? `Every move you play is saved to your ${sn} prep straight away. For a sideline, press Back and play the other move. Press the button again to stop.`
-      : 'Following a course video? Turn this on and every move you play is saved, with no Save button to press.')));
+    h('p', { class: 'note' }, S.record ? 'Saving every move you play. Back, then another move, adds a sideline.' : 'Saves every move you play, handy while following a video.')));
   const line = h('div', { class: 'moveline' });
   if (!S.path.length) line.append(h('span', { class: 'empty' }, 'Starting position. Play a move or pick one below to look at it.'));
   const saved = S.path.map((_, i) => inPrep(S.path, i)); const firstOff = saved.indexOf(false);
   S.path.forEach((s, i) => { if (i % 2 === 0) line.append(h('span', { class: 'no' }, (i / 2 + 1) + '.')); line.append(h('button', { class: (i === S.path.length - 1 ? 'cur ' : '') + (saved[i] ? '' : 'unsaved'), onclick: nav(S.path.slice(0, i + 1)) }, s)); });
   const lineSec = h('section', { class: 'sec' }, h('h2', {}, 'Current line'), line);
-  if (firstOff >= 0) lineSec.append(h('div', { class: 'savebar' },
-    h('div', {}, h('b', {}, `${S.path.length - firstOff} move${S.path.length - firstOff > 1 ? 's' : ''} not in your prep`), h('div', { class: 'note' }, 'You are exploring. Save the line to make it your standard; Gaps, Drill and your daily plan only use saved prep.')),
-    h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => saveLine(S.path) }, 'Save this line'), h('button', { class: 'btn quiet', onclick: nav(S.path.slice(0, firstOff)) }, 'Back to my prep'))));
+  if (firstOff >= 0) { const n = S.path.length - firstOff; lineSec.append(h('div', { class: 'savebar slim', title: 'Only saved moves count in Gaps, Drill and your daily plan.' },
+    h('span', { class: 'sb-text' }, n > 1 ? `${n} moves not saved` : 'Not saved yet'),
+    h('button', { class: 'btn tiny', onclick: () => saveLine(S.path) }, 'Save line'),
+    h('button', { class: 'btn quiet tiny', onclick: nav(S.path.slice(0, firstOff)) }, 'Undo'))); }
   panel.append(lineSec);
   if (S.path.length) {
     const fen = S.game.fen(); const side = S.side; let t = null;

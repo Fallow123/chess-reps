@@ -1437,16 +1437,25 @@ a.brand:hover h1 { color: var(--amber); }
 .coord, #app .coord { font-size: calc(11px * var(--fs, 1)); opacity: .9; }
 
 /* Build: record while following a course, your notes, reply coverage */
-#rw .recbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 14px; border-radius: 14px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rule); }
+#rw .recbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 10px; border-radius: 10px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rule); }
 #rw .recbar.on { background: rgba(229,72,77,.12); box-shadow: inset 0 0 0 2px var(--rust); }
 #rw .recbar.on .btn { background: var(--rust); color: #fff; }
-#rw .recbar .note { flex: 1; min-width: 220px; margin: 0; color: var(--bone); font-size: calc(15px * var(--fs, 1)); }
+#rw .recbar .note { flex: 1; min-width: 180px; margin: 0; color: var(--bone); font-size: calc(14.5px * var(--fs, 1)); }
+#rw .recbar .btn { padding: 6px 12px; white-space: nowrap; }
 #rw textarea.notebox { min-height: 84px; font-size: calc(16px * var(--fs, 1)); line-height: 1.5; }
 #rw .notep { display: block; margin-top: 3px; color: var(--bone); font-style: italic; font-size: calc(14.5px * var(--fs, 1)); }
 #rw .lnote.tip { color: var(--bone); white-space: pre-line; padding: 10px 12px; border-left: 3px solid var(--amber); background: var(--panel-2); border-radius: 8px; }
 #rw .cover { margin: 8px 0 4px; font-size: calc(15.5px * var(--fs, 1)); font-weight: 600; }
 #rw .cover.ok { color: var(--sage); }
 #rw .cover.low { color: var(--amber); }
+
+/* Slim unsaved-moves row under the current line */
+#rw .savebar.slim { display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; padding: 8px 10px 8px 14px; margin-top: 10px; border-radius: 10px; }
+#rw .savebar.slim .sb-text { flex: 1; min-width: 0; color: var(--amber); font-weight: 600; font-size: calc(15px * var(--fs, 1)); }
+#rw .savebar.slim .btn { white-space: nowrap; }
+/* Eval bar grows with the text size so the number is never cut off */
+#rw .evalbar { height: calc(22px * var(--fs, 1)); }
+#rw .evalbar span { top: 50%; transform: translateY(-50%); line-height: 1; }
 
 </style>
 
@@ -3457,16 +3466,16 @@ function renderBuild(panel, bar) {
   const sn = sideName(S.side);
   panel.append(h('section', { class: 'sec recbar' + (S.record ? ' on' : '') },
     h('button', { class: 'btn' + (S.record ? '' : ' quiet'), 'aria-pressed': String(S.record), onclick: () => { S.record = !S.record; LS.set('record', S.record); if (S.record && S.path.length && S.path.some((_, i) => !inPrep(S.path, i))) saveLine(S.path); else render(); } }, S.record ? '● Recording' : 'Record as I play'),
-    h('p', { class: 'note' }, S.record ? `Every move you play is saved to your ${sn} prep straight away. For a sideline, press Back and play the other move. Press the button again to stop.`
-      : 'Following a course video? Turn this on and every move you play is saved, with no Save button to press.')));
+    h('p', { class: 'note' }, S.record ? 'Saving every move you play. Back, then another move, adds a sideline.' : 'Saves every move you play, handy while following a video.')));
   const line = h('div', { class: 'moveline' });
   if (!S.path.length) line.append(h('span', { class: 'empty' }, 'Starting position. Play a move or pick one below to look at it.'));
   const saved = S.path.map((_, i) => inPrep(S.path, i)); const firstOff = saved.indexOf(false);
   S.path.forEach((s, i) => { if (i % 2 === 0) line.append(h('span', { class: 'no' }, (i / 2 + 1) + '.')); line.append(h('button', { class: (i === S.path.length - 1 ? 'cur ' : '') + (saved[i] ? '' : 'unsaved'), onclick: nav(S.path.slice(0, i + 1)) }, s)); });
   const lineSec = h('section', { class: 'sec' }, h('h2', {}, 'Current line'), line);
-  if (firstOff >= 0) lineSec.append(h('div', { class: 'savebar' },
-    h('div', {}, h('b', {}, `${S.path.length - firstOff} move${S.path.length - firstOff > 1 ? 's' : ''} not in your prep`), h('div', { class: 'note' }, 'You are exploring. Save the line to make it your standard; Gaps, Drill and your daily plan only use saved prep.')),
-    h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => saveLine(S.path) }, 'Save this line'), h('button', { class: 'btn quiet', onclick: nav(S.path.slice(0, firstOff)) }, 'Back to my prep'))));
+  if (firstOff >= 0) { const n = S.path.length - firstOff; lineSec.append(h('div', { class: 'savebar slim', title: 'Only saved moves count in Gaps, Drill and your daily plan.' },
+    h('span', { class: 'sb-text' }, n > 1 ? `${n} moves not saved` : 'Not saved yet'),
+    h('button', { class: 'btn tiny', onclick: () => saveLine(S.path) }, 'Save line'),
+    h('button', { class: 'btn quiet tiny', onclick: nav(S.path.slice(0, firstOff)) }, 'Undo'))); }
   panel.append(lineSec);
   if (S.path.length) {
     const fen = S.game.fen(); const side = S.side; let t = null;
