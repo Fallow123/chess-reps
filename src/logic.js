@@ -32,6 +32,26 @@ function parseGame(text, maxPly) {
   for (const t of toks) { if (moves.length >= maxPly) break; const m = c.move(t, { sloppy: true }); if (!m) break; moves.push(m.san); }
   return { hdr, moves, toks };
 }
+// Every move in a PGN, side variations included (nested too), as [posKey, san] pairs.
+// Honours a FEN header. A branch stops at the first move it cannot play.
+function pgnEdges(text) {
+  const hdr = {}; text.replace(/\[(\w+)\s+"([^"]*)"\]/g, (_, k, v) => { hdr[k] = v; });
+  const start = hdr.FEN || 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+  const body = text.replace(/\[[^\]]*\]/g, ' ').replace(/\{[^}]*\}/g, ' ').replace(/;[^\n]*/g, ' ')
+    .replace(/\$\d+/g, ' ').replace(/\d+\.(\.\.)?/g, ' ').replace(/(1-0|0-1|1\/2-1\/2|\*)/g, ' ')
+    .replace(/[()]/g, m => ` ${m} `);
+  const edges = []; const stack = []; let cur = new Chess(start), prev = null, dead = false, vars = 0;
+  for (let t of body.split(/\s+/).filter(Boolean)) {
+    if (t === '(') { stack.push({ fen: cur.fen(), prev, dead }); vars++; dead = dead || !prev; cur = new Chess(prev || start); prev = null; continue; }
+    if (t === ')') { const s = stack.pop(); if (!s) continue; cur = new Chess(s.fen); prev = s.prev; dead = s.dead; continue; }
+    if (dead) continue;
+    t = t.replace(/[!?]+$/, ''); if (!t) continue;
+    const f = cur.fen(); const m = cur.move(t, { sloppy: true });
+    if (!m) { dead = true; continue; }
+    edges.push([posKey(f), m.san]); prev = f;
+  }
+  return { edges, vars };
+}
 // chess.com buckets by estimated duration: base + 40 x increment.
 function timeClass(tc) {
   if (!tc || tc === '-') return 'other';
