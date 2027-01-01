@@ -82,14 +82,14 @@ head = '''<title>Pawnstorm</title>
   --walnut: #000000; --panel: #141414; --panel-2: #1E1E1E; --maple: #EDEAE2; --dark-sq: #3E6B4C;
   --bone: #F4F3F0; --dim: #8C8C86; --sage: #56C878; --amber: #FF8A1F; --rust: #E5484D; --rule: #2B2B2B;
   --piece-w: #FFFFFF; --piece-w-edge: #111111; --piece-b: #141414; --piece-b-edge: #F0EDE6;
-  --board: min(calc(100vw - 32px), 540px);
+  --board: min(calc(100vw - 32px), max(540px, min(820px, calc(100vh - 240px), calc(100vw - 530px))));
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
   color-scheme: dark;
 }
 html, body { background: var(--walnut); }
 [hidden] { display: none !important; }
 body { color: var(--bone); font-family: var(--serif); font-size: calc(16px * var(--fs, 1)); line-height: 1.5; }
-.shell { max-width: 1260px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 28px 48px; }
+.shell { max-width: 1560px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 28px 48px; }
 .shell *, .shell *::before, .shell *::after { box-sizing: border-box; }
 .shell-top { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px 24px; margin-bottom: 18px; }
 .shell-top h1 { font-size: calc(34px * var(--fs, 1)); font-weight: 600; margin: 0 0 5px; letter-spacing: .005em; }
