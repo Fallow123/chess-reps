@@ -1460,11 +1460,11 @@ a.brand:hover h1 { color: var(--amber); }
 </style>
 <style>
 /* Openings app: Home dashboard and the learn bar in Repertoire. Scoped under #rw at build time. */
-#rw .home { max-width: 1100px; }
+#rw .home { max-width: none; }
 
-#rw .hcards { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; margin: 18px 0 30px; align-items: start; }
+#rw .hcards { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; margin: 18px 0 30px; align-items: stretch; }
 
-#rw .hcard { background: var(--panel); border-radius: 18px; padding: 22px 24px 20px; box-shadow: inset 0 0 0 1px var(--rule); display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+#rw .hcard { container-type: inline-size; background: var(--panel); border-radius: 18px; padding: 22px 24px 20px; box-shadow: inset 0 0 0 1px var(--rule); display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 
 #rw .hcard.side-w { border-top: 4px solid var(--bone); }
 
@@ -1490,19 +1490,19 @@ a.brand:hover h1 { color: var(--amber); }
 
 #rw .hcov .note { margin: 4px 0 10px; }
 
-#rw .ring { position: relative; width: 84px; height: 84px; flex: none; }
+#rw .ring { position: relative; width: 100px; height: 100px; flex: none; }
 
 #rw .ring svg { width: 100%; height: 100%; display: block; }
 
-#rw .ring .rt { fill: none; stroke: var(--rule); stroke-width: 9; }
+#rw .ring .rt { fill: none; stroke: var(--rule); stroke-width: 7; }
 
-#rw .ring .rv { fill: none; stroke: var(--sage); stroke-width: 9; stroke-linecap: round; }
+#rw .ring .rv { fill: none; stroke: var(--sage); stroke-width: 7; stroke-linecap: round; }
 
 #rw .ring.mid .rv { stroke: var(--amber); }
 
 #rw .ring.low .rv { stroke: var(--rust); }
 
-#rw .ring b { position: absolute; inset: 0; display: grid; place-items: center; font-size: calc(19px * var(--fs, 1)); font-weight: 700; font-variant-numeric: tabular-nums; }
+#rw .ring b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
 
 #rw .ring.none b { color: var(--dim); }
 
@@ -1518,7 +1518,20 @@ a.brand:hover h1 { color: var(--amber); }
 
 #rw .hh3 { margin: 0 0 -8px !important; font-size: calc(14px * var(--fs, 1)) !important; letter-spacing: .08em; text-transform: uppercase; color: var(--dim) !important; }
 
-#rw .hgames { max-width: 1100px; }
+#rw .hgames { max-width: none; }
+
+#rw .hbody { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+
+#rw .hcol { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+@container (min-width: 700px) { #rw .hbody { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; }
+ #rw .hbody .hcov { height: 100%; }
+ }
+
+#rw .hcard .list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+
+@container (min-width: 900px) { #rw .hcard .list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+ }
 
 #rw .learnbar { display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 14px; margin-bottom: 14px; border-radius: 10px; background: rgba(86,200,120,.10); box-shadow: inset 0 0 0 1px rgba(86,200,120,.5); }
 
@@ -1533,8 +1546,8 @@ a.brand:hover h1 { color: var(--amber); }
 
 @media (max-width: 480px) { #rw .hcard { padding: 18px 16px; }
  #rw .hcov { gap: 14px; padding: 12px; }
- #rw .ring { width: 64px; height: 64px; }
- #rw .ring b { font-size: calc(16px * var(--fs, 1)); }
+ #rw .ring { width: 76px; height: 76px; }
+ #rw .ring b { font-size: 15px; }
  #rw .hprac { flex-wrap: wrap; }
  }
 
@@ -1597,6 +1610,8 @@ a.brand:hover h1 { color: var(--amber); }
 #rw .author .au-h { margin: 0 0 4px; font-size: calc(13px * var(--fs, 1)); letter-spacing: .08em; text-transform: uppercase; font-weight: 600; color: #9DBDFF; }
 
 #rw .author .au-t { margin: 0; white-space: pre-line; color: var(--bone); font-size: calc(16.5px * var(--fs, 1)); line-height: 1.5; }
+
+#rw .hcov .hbig { font-size: calc(21px * var(--fs, 1)); }
 
 
 </style>
@@ -4165,6 +4180,31 @@ function backToDrill() {
   }
   render(); window.scrollTo(0, 0);
 }
+// Start a side's learning over: every line goes back to new. Lines, notes, author comments and your picks stay.
+function resetLearning(side) {
+  const ids = new Set(); for (const l of allLines(S.rep[side]).concat(trainLines(side))) ids.add(hashStr(side + ':' + l.join(' ')));
+  const undo = {}; for (const id of ids) if (S.cards[id]) { undo[id] = S.cards[id]; delete S.cards[id]; }
+  LS.set('cards-undo-' + side, { at: Date.now(), cards: undo }); save('cards'); S.drill = null; refresh(); render();
+  toast(`${sideName(side)} learning reset: ${Object.keys(undo).length} line${Object.keys(undo).length === 1 ? '' : 's'} back to new`);
+}
+function undoReset(side) {
+  const u = LS.get('cards-undo-' + side); if (!u) return; Object.assign(S.cards, u.cards); LS.set('cards-undo-' + side, null); save('cards'); refresh(); render(); toast(`${sideName(side)} learning restored`);
+}
+function resetSection() {
+  const sec = h('details', { class: 'sec' }, h('summary', {}, 'Start learning over'));
+  sec.append(h('p', { class: 'ask' }, 'Puts every line of one side back to new, so it starts again with walkthroughs. Your saved lines, notes, the author’s comments and your move picks all stay.'));
+  for (const sd of ['w', 'b']) {
+    const st = learnedOf(sd, trainLines(sd)); const row = h('div', { class: 'row', style: 'margin-top:10px' }); const u = LS.get('cards-undo-' + sd);
+    const base = () => { row.replaceChildren(
+      h('button', { class: 'btn quiet tiny danger', disabled: !st.n, onclick: () => row.replaceChildren(h('span', { class: 'note' }, `Reset ${st.n} learned ${sideName(sd)} line${st.n === 1 ? '' : 's'} to new?`),
+        h('button', { class: 'btn tiny', onclick: () => resetLearning(sd) }, 'Reset'), h('button', { class: 'btn quiet tiny', onclick: base }, 'Keep them')) }, `Reset ${sideName(sd)} learning…`),
+      h('span', { class: 'note' }, `${st.n} of ${st.total} learned`),
+      ...(u ? [h('button', { class: 'btn quiet tiny', onclick: () => undoReset(sd) }, `Undo the ${sideName(sd)} reset`)] : [])); };
+    if (!st.total && !u) continue;
+    base(); sec.append(row);
+  }
+  return sec;
+}
 function startDrill(pool) {
   if (!pool.length) return toast('No lines to drill yet. Build some first.');
   const queue = pool.slice().sort((a, b) => ((S.cards[lineId(a)] || {}).due || 0) - ((S.cards[lineId(b)] || {}).due || 0));
@@ -4273,6 +4313,7 @@ function renderDrill(panel, bar) {
     }
     if (!D.lines.length) ul.append(h('li', { class: 'empty' }, `Your ${sn} repertoire is empty. Add moves in Build.`));
     panel.append(h('section', { class: 'sec' }, h('h2', {}, 'Your lines'), ul));
+    if (OPEN) panel.append(resetSection());
     bar.append(h('span', { class: 'note' }, 'Go to a position in Build first to drill just that branch.'));
     return;
   }
@@ -4690,15 +4731,16 @@ function sideCard(sd) {
   // Coverage
   const cov = coverageOf(sd); const scanning = S.scanning && S.scanning.side === sd; const at = LS.get('xgaps-at-' + sd);
   const upTo = Math.ceil(depthTarget() / 2);
-  card.append(h('div', { class: 'hcov' }, ring(cov),
+  const colA = h('div', { class: 'hcol' }), colB = h('div', { class: 'hcol' }); card.append(h('div', { class: 'hbody' }, colA, colB));
+  colA.append(h('div', { class: 'hcov' }, ring(cov),
     h('div', {},
-      h('b', { class: 'hbig' }, cov == null ? 'Coverage not checked yet' : `About ${Math.round(cov * 100)}% covered`),
-      h('p', { class: 'note scanprog' }, scanning ? `Checked ${S.scanning.n} positions on lichess…` : cov == null ? `See how much of what players at your level play you have an answer for, up to move ${upTo}.` : `of games at your level stay in your prep to move ${upTo}${at ? `, checked ${ago(at)}` : ''}.`),
+      h('b', { class: 'hbig' }, cov == null ? 'Coverage' : `${Math.round(cov * 100)}% covered`),
+      h('p', { class: 'note scanprog' }, scanning ? `Checked ${S.scanning.n} positions on lichess…` : cov == null ? `Not checked yet: how much of what players at your level play you can answer, to move ${upTo}.` : `Games at your level that stay in your prep to move ${upTo}${at ? ` · checked ${ago(at)}` : ''}`),
       h('button', { class: 'btn quiet tiny', disabled: !!S.scanning, onclick: () => runScan(sd) }, scanning ? 'Checking…' : cov == null ? 'Check coverage' : 'Check again'))));
-  card.append(learnedBar(learnedOf(sd, lines), 'lines learned'));
+  colB.append(learnedBar(learnedOf(sd, lines), 'lines learned'));
   // Practice
   const todo = nNew + nDue;
-  card.append(h('div', { class: 'hprac' + (todo ? ' due' : '') },
+  colB.append(h('div', { class: 'hprac' + (todo ? ' due' : '') },
     h('div', { class: 'grow' }, h('b', { class: 'hbig' }, todo ? `${todo} line${todo === 1 ? '' : 's'} to practice` : 'All practiced'),
       h('p', { class: 'note' }, todo ? [nDue ? `${nDue} due for review` : '', nDue && nNew ? ' · ' : '', nNew ? `${nNew} new` : ''].join('') : 'Nothing is due. Lines come back as you are about to forget them.')),
     h('button', { class: 'btn' + (todo ? '' : ' quiet'), onclick: () => todo ? practice(sd) : goSide(sd, 'drill') }, todo ? 'Practice' : 'See lines')));
