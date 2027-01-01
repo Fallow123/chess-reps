@@ -235,3 +235,15 @@ a.brand:hover h1 { color: var(--amber); }
 #app .mini { max-width: calc(340px * var(--fs, 1)); }
 #rw .story-ch .cards .miniboard { max-width: calc(320px * var(--fs, 1)); }
 .coord, #app .coord { font-size: calc(11px * var(--fs, 1)); opacity: .9; }
+
+/* Build: record while following a course, your notes, reply coverage */
+#rw .recbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 14px; border-radius: 14px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--rule); }
+#rw .recbar.on { background: rgba(229,72,77,.12); box-shadow: inset 0 0 0 2px var(--rust); }
+#rw .recbar.on .btn { background: var(--rust); color: #fff; }
+#rw .recbar .note { flex: 1; min-width: 220px; margin: 0; color: var(--bone); font-size: calc(15px * var(--fs, 1)); }
+#rw textarea.notebox { min-height: 84px; font-size: calc(16px * var(--fs, 1)); line-height: 1.5; }
+#rw .notep { display: block; margin-top: 3px; color: var(--bone); font-style: italic; font-size: calc(14.5px * var(--fs, 1)); }
+#rw .lnote.tip { color: var(--bone); white-space: pre-line; padding: 10px 12px; border-left: 3px solid var(--amber); background: var(--panel-2); border-radius: 8px; }
+#rw .cover { margin: 8px 0 4px; font-size: calc(15.5px * var(--fs, 1)); font-weight: 600; }
+#rw .cover.ok { color: var(--sage); }
+#rw .cover.low { color: var(--amber); }

@@ -3,7 +3,7 @@
 A personal chess training app that runs entirely in the browser.
 
 - **Today**: a daily plan run on lichess, built from your own games: puzzles, opening work, endgames, games to play and losses to review, with the reason for each task.
-- **Build**: your White and Black opening repertoire as a move tree, with Stockfish and the lichess opening explorer beside the board.
+- **Build**: your White and Black opening repertoire as a move tree, with Stockfish and the lichess opening explorer beside the board. Record as I play saves each move as you follow a course, your own notes on any position come back in Drill, and each Black position shows how much of what players at your level choose you have covered, plus your biggest holes.
 - **Gaps**: replies you have not prepared for, from your own games and from what players at your rating play on lichess, plus an engine check of your own moves.
 - **Drill**: spaced-repetition drills of your repertoire lines.
 - **Games**: import from chess.com and review any game with the engine.

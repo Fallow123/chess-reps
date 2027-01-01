@@ -139,7 +139,9 @@ function explorerSection() {
         covered ? h('span', { class: 'tag ok' }, 'in your prep') : saveBtn(san, mine ? '' : share >= 0.05 ? 'gap' : 'rare')));
     }
     if (!x.moves.length) ul.append(h('li', { class: 'empty' }, 'No games from this position at your level.'));
-    sec.replaceChildren(h('div', { class: 'row', style: 'justify-content:space-between' }, h('h2', { style: 'margin:0' }, 'At your level on lichess'), h('span', { class: 'note' }, p.label)), ul);
+    const cov = x.total ? x.moves.filter(m => list.includes(m[0])).reduce((t, m) => t + m[1], 0) / x.total : 0;
+    const covLine = !mine && x.total ? h('p', { class: 'cover ' + (cov >= 0.8 ? 'ok' : 'low') }, list.length ? `Your saved replies cover ${Math.round(100 * cov)}% of games from here.` : 'You have no replies saved here yet.', cov < 0.8 ? ' Save the common replies marked gap.' : '') : null;
+    sec.replaceChildren(h('div', { class: 'row', style: 'justify-content:space-between' }, h('h2', { style: 'margin:0' }, 'At your level on lichess'), h('span', { class: 'note' }, p.label)), ...(covLine ? [covLine] : []), ul);
   }).catch(e => { if (document.body.contains(sec)) sec.replaceChildren(h('h2', {}, 'At your level on lichess'), h('p', { class: 'empty' }, explorerError(e))); });
   return sec;
 }
