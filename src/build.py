@@ -50,6 +50,28 @@ piece = rd('piece.js').replace('var PIECE', 'const PIECE')
 app = rd('app.js').replace('/*PIECE*/', piece.strip())
 rwcss = scope(rd('rw.css'), '#rw')
 
+OPEN = len(sys.argv) > 2 and sys.argv[2] == 'openings'
+BASE = sys.argv[3] if len(sys.argv) > 3 else ''
+TAGLINE = 'Your openings, built and drilled.' if OPEN else 'One push a day. Built from your own games.'
+if OPEN:
+    TABS_HTML = '''    <button role="tab" id="tab-home" aria-selected="true">Home</button>
+    <button role="tab" id="tab-build" aria-selected="false">Repertoire</button>
+    <button role="tab" id="tab-drill" aria-selected="false">Practice<span class="count" id="count-drill"></span></button>
+    <button role="tab" id="tab-gaps" aria-selected="false">Gaps<span class="count" id="count-gaps"></span></button>
+    <button role="tab" id="tab-settings" aria-selected="false">Settings</button>'''
+    markup = '<div id="app" hidden></div>'
+    egjs = ''
+    egcss = ''
+else:
+    TABS_HTML = '''    <button role="tab" id="tab-today" aria-selected="true">Today</button>
+    <button role="tab" id="tab-story" aria-selected="false">Your story</button>
+    <button role="tab" id="tab-build" aria-selected="false">Build</button>
+    <button role="tab" id="tab-gaps" aria-selected="false">Gaps<span class="count" id="count-gaps"></span></button>
+    <button role="tab" id="tab-drill" aria-selected="false">Drill<span class="count" id="count-drill"></span></button>
+    <button role="tab" id="tab-games" aria-selected="false">Games</button>
+    <button role="tab" id="tab-endgames" aria-selected="false">Endgames &amp; structures</button>
+    <button role="tab" id="tab-settings" aria-selected="false">Settings</button>'''
+
 head = '''<title>Pawnstorm</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
@@ -90,32 +112,29 @@ body { color: var(--bone); font-family: var(--serif); font-size: calc(16px * var
 ''' + rwcss + '''
 </style>
 <style>
-''' + egcss + '''
+''' + ('' if OPEN else egcss) + '''
 </style>
 <style>
 ''' + rd('polish.css') + '''
+</style>
+<style>
+''' + scope(rd('home.css'), '#rw') + '''
 </style>
 '''
 shell = '''
 <div class="shell">
   <header class="shell-top">
-    <a class="brand" id="brand-home" href="#" title="Back to Today"><span class="logo" aria-hidden="true"><svg viewBox="0 0 100 100"><g><circle cx="50" cy="36" r="12"/><path d="M40 48 h20 l-3 6 c6 9 9 18 10 27 h-34 c1 -9 4 -18 10 -27 z"/><path d="M22 88 h56 v-7 q0 -4 -5 -5 h-46 q-5 1 -5 5 z"/></g></svg></span><div><h1>Pawnstorm</h1><p class="tagline">One push a day. Built from your own games.</p></div></a>
+    <a class="brand" id="brand-home" href="#" title="Home"><span class="logo" aria-hidden="true"><svg viewBox="0 0 100 100"><g><circle cx="50" cy="36" r="12"/><path d="M40 48 h20 l-3 6 c6 9 9 18 10 27 h-34 c1 -9 4 -18 10 -27 z"/><path d="M22 88 h56 v-7 q0 -4 -5 -5 h-46 q-5 1 -5 5 z"/></g></svg></span><div><h1>Pawnstorm</h1><p class="tagline">''' + TAGLINE + '''</p></div></a>
     <div class="grow"></div>
     <div class="sidepick" id="sidepick" role="group" aria-label="Repertoire side">
       <button id="side-w" aria-pressed="true">White</button><button id="side-b" aria-pressed="false">Black</button>
     </div>
   </header>
   <nav class="shell-tabs" role="tablist">
-    <button role="tab" id="tab-today" aria-selected="true">Today</button>
-    <button role="tab" id="tab-story" aria-selected="false">Your story</button>
-    <button role="tab" id="tab-build" aria-selected="false">Build</button>
-    <button role="tab" id="tab-gaps" aria-selected="false">Gaps<span class="count" id="count-gaps"></span></button>
-    <button role="tab" id="tab-drill" aria-selected="false">Drill<span class="count" id="count-drill"></span></button>
-    <button role="tab" id="tab-games" aria-selected="false">Games</button>
-    <button role="tab" id="tab-endgames" aria-selected="false">Endgames &amp; structures</button>
-    <button role="tab" id="tab-settings" aria-selected="false">Settings</button>
+''' + TABS_HTML + '''
   </nav>
   <div id="rw">
+    <div class="home" id="rw-home" hidden></div>
     <div class="today" id="rw-today"></div>
     <div class="story" id="rw-story" hidden></div>
     <div class="settings" id="rw-settings" hidden></div>
@@ -128,6 +147,7 @@ shell = '''
 </div>
 <div class="toast" id="toast" hidden></div>
 <script src="https://cdn.jsdelivr.net/npm/chess.js@0.10.3/chess.js"></script>
+<script>window.PS_MODE = ''' + repr('openings' if OPEN else 'classic') + '''; window.PS_BASE = ''' + repr(BASE) + ''';</script>
 <script>
 ''' + rd('egcourse.js') + '''
 </script>
@@ -137,7 +157,7 @@ shell = '''
 <script>
 ''' + app.replace('// ---------- Shell ----------', rd('engine.js') + rd('story.js') + rd('progress.js') + rd('threats.js') + '\n// ---------- Shell ----------') + '''
 </script>
-<script>''' + egjs + '''</script>
+''' + ('<script>' + egjs + '</script>' if egjs else '') + '''
 '''
 out = sys.argv[1]
 open(out, 'w').write(head + shell)
