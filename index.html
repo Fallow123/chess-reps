@@ -965,6 +965,10 @@ a.brand:hover h1 { color: var(--amber); }
 
 #rw .arrow polygon { fill: #3FBF66; }
 
+#rw .learnbar.frombar { background: rgba(255,138,31,.08); box-shadow: inset 0 0 0 1px rgba(255,138,31,.45); flex-wrap: wrap; }
+
+#rw .learnbar.frombar .lb-text { min-width: 220px; }
+
 
 </style>
 
@@ -2926,7 +2930,13 @@ function renderBuild(panel, bar) {
   panel.append(h('section', { class: 'sec recbar' + (S.record ? ' on' : '') },
     h('button', { class: 'btn' + (S.record ? '' : ' quiet'), 'aria-pressed': String(S.record), onclick: () => { S.record = !S.record; LS.set('record', S.record); if (S.record && S.path.length && S.path.some((_, i) => !inPrep(S.path, i))) saveLine(S.path); else render(); } }, S.record ? '● Recording' : 'Record as I play'),
     h('p', { class: 'note' }, S.record ? 'Saving every move you play. Back, then another move, adds a sideline.' : 'Saves every move you play, handy while following a video.')));
-  const fresh = D.lines.filter(l => !S.cards[lineId(l)]);
+  const FD = S.fromDrill && S.drill && !S.drill.done ? S.fromDrill : null;
+  if (FD) panel.append(h('div', { class: 'learnbar frombar' },
+    h('span', { class: 'lb-text' }, 'Building on from your practice line. Pick from the common moves below or play your own, then press Save line.'),
+    h('div', { class: 'row', style: 'gap:8px;flex-wrap:nowrap' },
+      S.path.join(' ') !== FD.line.join(' ') ? h('button', { class: 'btn quiet tiny', onclick: nav(FD.line) }, 'Line end') : null,
+      h('button', { class: 'btn tiny', onclick: backToDrill }, 'Back to practice'))));
+  const fresh = FD ? [] : D.lines.filter(l => !S.cards[lineId(l)]);
   if (fresh.length) panel.append(h('div', { class: 'learnbar' },
     h('span', { class: 'lb-text' }, h('b', {}, String(fresh.length)), fresh.length === 1 ? ' new line to learn' : ' new lines to learn'),
     h('button', { class: 'btn tiny', onclick: () => { S.tab = 'drill'; S.drill = null; goTo([]); render(); startDrill(fresh); } }, 'Learn now')));
@@ -2940,6 +2950,8 @@ function renderBuild(panel, bar) {
     h('button', { class: 'btn tiny', onclick: () => saveLine(S.path) }, 'Save line'),
     h('button', { class: 'btn quiet tiny', onclick: nav(S.path.slice(0, firstOff)) }, 'Undo'))); }
   panel.append(lineSec);
+  // Building on from practice: the common moves here come first.
+  if (FD) panel.append(explorerSection());
   if (S.path.length) {
     const fen = S.game.fen(); const side = S.side; let t = null;
     const ta = h('textarea', { class: 'notebox', 'aria-label': 'Your note for this position', placeholder: 'The plan from the video, in your words. Drill shows it here.',
@@ -2965,7 +2977,7 @@ function renderBuild(panel, bar) {
     h('button', { class: 'btn tiny', onclick: () => saveLine(S.path.concat(s)) }, 'Confirm'),
     h('button', { class: 'btn quiet tiny', onclick: () => discardDraft(k, s) }, 'Discard')));
   if (!list.length && !drafts.length) ul.append(h('li', { class: 'empty' }, mine ? 'No move saved here. Look at the suggestions below, play the one you want, then save the line.' : 'No replies saved. Save the ones you expect to meet, starting with the most common.'));
-  const afterMoves = () => { if (S.settings.engine !== false || !engineOk()) panel.append(engineSection()); panel.append(explorerSection()); };
+  const afterMoves = () => { if (S.settings.engine !== false || !engineOk()) panel.append(engineSection()); if (!FD) panel.append(explorerSection()); };
   panel.append(h('section', { class: 'sec' },
     h('h3', {}, mine ? 'Your move' : 'Their replies'),
     h('p', { class: 'ask' }, mine ? 'Your saved move here. Keep one main move; a second one is a sideline, and drills ask for both.' : 'The replies you have prepared for. Save every reply you meet often at your level.'),
@@ -3197,8 +3209,8 @@ function renderSettings() {
   const li = h('section', { class: 'card acard' },
     h('div', { class: 'cardhead' }, h('div', { class: 'row' }, h('span', { class: 'srcdot s-lichess' }), h('b', { class: 'aname' }, 'lichess')), h('span', { class: 'tag ' + (liU ? 'ok' : 'warn') }, liU ? 'Linked' : OPEN ? 'Recommended' : 'Needed for the daily plan')),
     h('p', { class: 'ask' }, OPEN ? 'Your lichess games show where you leave your prep and which replies you meet without an answer.' : 'Your daily plan runs on lichess. It sets your puzzles, Puzzle Storm and games, then reads lichess to tick them off and keep your history.'),
-    field('Username', liName), OPEN ? null : field('API token', liTok, h('a', { class: 'note', href: LI_TOKEN_URL, target: '_blank', rel: 'noopener' }, 'Create a token with puzzle access ↗')),
-    OPEN ? null : h('p', { class: 'note' }, 'On lichess, keep “Read puzzle activity” ticked, press Create, and copy the token here. It is saved in this browser only.'),
+    field('Username', liName), field('API token', liTok, h('a', { class: 'note', href: LI_TOKEN_URL, target: '_blank', rel: 'noopener' }, OPEN ? 'Create a token ↗' : 'Create a token with puzzle access ↗')),
+    h('p', { class: 'note' }, OPEN ? 'The lichess opening explorer (common moves at your level) needs a free token. On lichess press Create and copy the token here. It is saved in this browser only.' : 'On lichess, keep “Read puzzle activity” ticked, press Create, and copy the token here. It is saved in this browser only.'),
     liU && !OPEN ? h('p', { class: 'tag ' + tokState[0], style: 'white-space:normal' }, tokState[1]) : null,
     liU ? h('p', { class: 'note' }, `${S.games.filter(g => srcOf(g) === 'lichess').length} games${L.puzzle ? ` · puzzle rating ${L.puzzle}` : ''}${L.storm ? ` · Storm best ${L.storm}` : ''} · synced ${ago(L.fetched)}`) : null,
     h('div', { class: 'row', style: 'margin-top:12px' },
@@ -3256,6 +3268,18 @@ function renderSettings() {
 }
 
 // ---------- Drill (same rules as the model-line trainer) ----------
+// From the end of a practice line, open Repertoire at that position to add more moves, then come back to the same spot in the session.
+function extendFrom(line) { S.fromDrill = { line: line.slice() }; goTo(line); S.tab = 'build'; render(); window.scrollTo(0, 0); }
+function backToDrill() {
+  S.fromDrill = null; S.tab = 'drill'; const d = S.drill;
+  if (d && !d.done) {
+    S.hint = null; S.sel = null;
+    // Lines you just added from the end of this one join the session in its place, ready for the from-memory run.
+    const key = d.line.join(' ') + ' '; const ext = D.lines.filter(l => (l.join(' ') + ' ').startsWith(key) && l.length > d.line.length);
+    if (ext.length && d.finished) { d.queue.splice(d.i, 1, ...ext); d.line = ext[0]; d.learn = true; d.note = { cls: 'payoff', text: 'What you built is added. Now play the line from memory, new moves included.' }; }
+  }
+  render(); window.scrollTo(0, 0);
+}
 function startDrill(pool) {
   if (!pool.length) return toast('No lines to drill yet. Build some first.');
   const queue = pool.slice().sort((a, b) => ((S.cards[lineId(a)] || {}).due || 0) - ((S.cards[lineId(b)] || {}).due || 0));
@@ -3377,6 +3401,7 @@ function renderDrill(panel, bar) {
     h('p', { class: 'lnote ' + (d.note ? d.note.cls : '') }, d.note ? d.note.text : ''),
     d.finished && noteAt(S.side, d.game.fen()) ? h('p', { class: 'lnote tip' }, noteAt(S.side, d.game.fen())) : null,
     h('div', { class: 'row' },
+      d.finished && OPEN ? h('button', { class: 'btn quiet', onclick: () => extendFrom(d.line) }, 'Keep building from here') : null,
       d.finished && d.learn ? h('button', { class: 'btn', onclick: () => { d.recall = true; loadLine(); } }, 'Now from memory')
       : d.finished ? h('button', { class: 'btn', onclick: () => { d.i++; loadLine(); } }, d.i + 1 < d.queue.length ? 'Next line' : 'See how you did')
         : d.learn ? null : h('button', { class: 'btn quiet', onclick: showMove, disabled: !mine }, 'Show the move'),
@@ -3949,7 +3974,7 @@ async function explorer(fen) {
   return out;
 }
 function explorerError(e) {
-  return e && e.code === 'auth' ? 'Lichess wants a free account token for the explorer. Add one under Shape the plan on the Today tab.' : 'Could not reach the lichess explorer from this page.';
+  return e && e.code === 'auth' ? (typeof OPEN !== 'undefined' && OPEN ? 'The lichess explorer needs a free lichess token. Add one in Settings, under lichess.' : 'Lichess wants a free account token for the explorer. Add one under Shape the plan on the Today tab.') : 'Could not reach the lichess explorer from this page.';
 }
 function explorerSection() {
   const sec = h('section', { class: 'sec', id: 'rw-explorer' }, h('h2', {}, 'At your level on lichess'), h('p', { class: 'empty' }, 'Loading…'));
@@ -5171,7 +5196,7 @@ document.addEventListener('keydown', e => {
   } else return;
   e.preventDefault(); render();
 });
-for (const t of TABS) $('#tab-' + t).addEventListener('click', () => { if (t !== 'games' && S.review && !S.review.running) S.review = null; S.tab = t; S.sel = null; if (t !== 'drill') S.hint = null; render(); });
+for (const t of TABS) $('#tab-' + t).addEventListener('click', () => { S.fromDrill = null; if (t !== 'games' && S.review && !S.review.running) S.review = null; S.tab = t; S.sel = null; if (t !== 'drill') S.hint = null; render(); });
 $('#brand-home').addEventListener('click', e => { e.preventDefault(); $(OPEN ? '#tab-home' : '#tab-today').click(); window.scrollTo(0, 0); });
 for (const s of ['w', 'b']) $('#side-' + s).addEventListener('click', () => { if (S.side === s) return; S.side = s; S.drill = null; goTo([]); refresh(); render(); });
 
