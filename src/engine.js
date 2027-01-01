@@ -135,7 +135,7 @@ function explorerSection() {
       ul.append(h('li', { class: 'item' },
         h('button', { class: 'go', onclick: () => userMove(san), title: 'Look at ' + san },
           h('span', { class: 'san' }, san), h('span', { class: 'meter' }, h('i', { style: `width:${Math.round(100 * share)}%` })),
-          h('span', { class: 'meta' }, `${Math.round(100 * share)}% · ${n.toLocaleString()} games · ${sideName(S.side)} scores ${Math.round(100 * myScore)}%`)),
+          h('span', { class: 'meta' }, typeof moveName === 'function' && moveName(fen, san) ? h('span', { class: 'mvname' }, moveName(fen, san)) : null, share >= 0.02 ? `1 in ${Math.max(1, Math.round(1 / share))} games · ` : `${Math.round(100 * share)}% · `, `${n.toLocaleString()} games · ${sideName(S.side)} scores ${Math.round(100 * myScore)}%`)),
         covered ? h('span', { class: 'tag ok' }, 'in your prep') : saveBtn(san, mine ? '' : share >= 0.05 ? 'gap' : 'rare')));
     }
     if (!x.moves.length) ul.append(h('li', { class: 'empty' }, 'No games from this position at your level.'));

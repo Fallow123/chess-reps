@@ -1613,6 +1613,12 @@ a.brand:hover h1 { color: var(--amber); }
 
 #rw .hcov .hbig { font-size: calc(21px * var(--fs, 1)); }
 
+#rw .opname { margin: 0 0 8px; color: var(--amber); font-weight: 600; font-size: calc(17px * var(--fs, 1)); }
+
+#rw .opname .eco { margin-left: 10px; color: var(--dim); font-weight: 500; font-size: calc(13px * var(--fs, 1)); }
+
+#rw .mvname { display: block; color: var(--bone); font-weight: 600; }
+
 
 </style>
 
@@ -2795,6 +2801,7 @@ var EG_COURSE = [
 ];
 
 </script>
+
 <script>
 // ---------- Repertoire logic (no DOM) ----------
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -3703,7 +3710,14 @@ const fenAfter = path => { const c = new Chess(); for (const s of path) c.move(s
 function setNote(side, fen, text) { S.notes[side][posKey(fen)] = text; save('rep-' + side); }
 const firstLine = (t, n = 70) => { const l = String(t).split('\n')[0].trim(); return l.length > n ? l.slice(0, n - 1) + '…' : l; };
 // The name a line goes by: the first line of the last note along it.
-function lineLabel(side, line) { const c = new Chess(); let lab = ''; for (const s of line) { if (!c.move(s)) break; const n = noteAt(side, c.fen()); if (n) lab = firstLine(n); } return lab; }
+// Opening names (lichess chess-openings). A position without its own name takes the name of the last named position on the way there.
+let ECO = null;
+function ecoAt(fen) { if (typeof ECO_RAW === 'undefined') return null; if (!ECO) { ECO = new Map(); for (const [k, eco, name] of ECO_RAW) ECO.set(normKey(k), { eco, name }); } return ECO.get(posKey(fen)) || null; }
+function openingOf(path) { const c = new Chess(); let best = null; for (const s of path) { if (!c.move(s)) break; const o = ecoAt(c.fen()); if (o) best = o; } return best; }
+const ecoName = path => { const o = openingOf(path); return o ? o.name : ''; };
+// The name a move leads to, only when it is a new name for that move.
+function moveName(fen, san) { const c = new Chess(fen); if (!c.move(san)) return ''; const o = ecoAt(c.fen()); return o ? o.name : ''; }
+function lineLabel(side, line) { const c = new Chess(); let lab = ''; for (const s of line) { if (!c.move(s)) break; const n = noteAt(side, c.fen()); if (n) lab = firstLine(n); } return lab || ecoName(line); }
 function saveDraft(sd) { LS.set('draft-' + sd, repToEdges(S.draft[sd])); }
 const inMap = (m, path, i) => { const c = new Chess(); for (let j = 0; j < i; j++) c.move(path[j]); return (m.get(posKey(c.fen())) || []).includes(path[i]); };
 const inPrep = (path, i) => inMap(S.rep[S.side], path, i);
@@ -3758,7 +3772,8 @@ function renderBuild(panel, bar) {
   if (!S.path.length) line.append(h('span', { class: 'empty' }, 'Starting position. Play a move or pick one below to look at it.'));
   const saved = S.path.map((_, i) => inPrep(S.path, i)); const firstOff = saved.indexOf(false);
   S.path.forEach((s, i) => { if (i % 2 === 0) line.append(h('span', { class: 'no' }, (i / 2 + 1) + '.')); line.append(h('button', { class: (i === S.path.length - 1 ? 'cur ' : '') + (saved[i] ? '' : 'unsaved'), onclick: nav(S.path.slice(0, i + 1)) }, s)); });
-  const lineSec = h('section', { class: 'sec' }, h('h2', {}, 'Current line'), line);
+  const curName = ecoName(S.path);
+  const lineSec = h('section', { class: 'sec' }, h('h2', {}, 'Current line'), curName ? h('p', { class: 'opname' }, curName, openingOf(S.path) ? h('span', { class: 'eco' }, openingOf(S.path).eco) : null) : null, line);
   if (firstOff >= 0) { const n = S.path.length - firstOff; lineSec.append(h('div', { class: 'savebar slim', title: OPEN ? 'Only saved moves count in Gaps and Practice.' : 'Only saved moves count in Gaps, Drill and your daily plan.' },
     h('span', { class: 'sb-text' }, n > 1 ? `${n} moves not saved` : 'Not saved yet'),
     h('button', { class: 'btn tiny', onclick: () => saveLine(S.path) }, 'Save line'),
@@ -3782,13 +3797,14 @@ function renderBuild(panel, bar) {
   const ul = h('ul', { class: 'list' });
   const statText = s => { const st = idx && idx.get(s); return st ? `${st.n} of your games · you scored ${pct(st.pts, st.scored)}` : 'Not seen in your games yet'; };
   const notePrev = s => { const c = new Chess(S.game.fen()); if (!c.move(s)) return null; const n = noteAt(S.side, c.fen()); return n ? h('span', { class: 'notep' }, firstLine(n, 90)) : null; };
+  const mvName = s => { const n = moveName(S.game.fen(), s); return n ? h('span', { class: 'mvname' }, n) : null; };
   for (const s of list) ul.append(h('li', { class: 'item' },
-    h('button', { class: 'go', onclick: nav(S.path.concat(s)) }, h('span', { class: 'san' }, s), h('span', { class: 'meta' }, statText(s), notePrev(s))),
+    h('button', { class: 'go', onclick: nav(S.path.concat(s)) }, h('span', { class: 'san' }, s), h('span', { class: 'meta' }, mvName(s), statText(s), notePrev(s))),
     h('span', { class: 'tag ' + (mine && S.alt[S.side][k] && S.alt[S.side][k] !== 'both' && S.alt[S.side][k] !== s ? 'dim' : 'ok') }, mine && S.alt[S.side][k] && S.alt[S.side][k] !== 'both' && S.alt[S.side][k] !== s ? 'not trained' : list[0] === s && mine ? 'main' : 'saved'),
     mine && list.length > 1 && list[0] !== s ? h('button', { class: 'btn quiet tiny', onclick: () => makeMain(S.side, k, s) }, 'Make main') : null,
     h('button', { class: 'btn quiet tiny danger', 'aria-label': 'Remove ' + s, onclick: () => { rep.set(k, list.filter(x => x !== s)); save('rep-' + S.side); refresh(); render(); toast(s + ' removed, with everything after it'); } }, 'Remove')));
   for (const s of drafts) ul.append(h('li', { class: 'item draft' },
-    h('button', { class: 'go', onclick: nav(S.path.concat(s)) }, h('span', { class: 'san' }, s), h('span', { class: 'meta' }, statText(s), notePrev(s))),
+    h('button', { class: 'go', onclick: nav(S.path.concat(s)) }, h('span', { class: 'san' }, s), h('span', { class: 'meta' }, mvName(s), statText(s), notePrev(s))),
     h('span', { class: 'tag warn' }, 'draft'),
     h('button', { class: 'btn tiny', onclick: () => saveLine(S.path.concat(s)) }, 'Confirm'),
     h('button', { class: 'btn quiet tiny', onclick: () => discardDraft(k, s) }, 'Discard')));
@@ -4332,7 +4348,7 @@ function renderDrill(panel, bar) {
   }
   panel.append(h('section', { class: 'sec' },
     h('div', { class: 'row', style: 'justify-content:space-between' }, h('h2', { style: 'margin:0' }, `Line ${d.i + 1} of ${d.queue.length}`), h('span', { class: 'tag ' + (d.learn ? 'warn' : 'ok') }, d.learn ? 'Learn: walkthrough' : S.cards[lineId(d.line)] ? 'Review' : 'From memory')),
-    lineLabel(S.side, d.line) ? h('p', { class: 'note' }, lineLabel(S.side, d.line)) : null,
+    lineLabel(S.side, d.line) ? h('p', { class: 'opname' }, lineLabel(S.side, d.line)) : null,
     (() => { if (d.finished || !mine) return null; const k = posKey(d.game.fen()); const list = S.rep[S.side].get(k) || [];
       if (list.length < 2 || S.alt[S.side][k]) return null;
       return h('div', { class: 'altbox' }, h('p', { class: 'note', style: 'margin:0;color:var(--bone)' }, `You have ${list.length} moves saved here: ${list.join(' and ')}. ${list[0]} is the main line from your file, and this line plays ${d.line[d.ply]}. Train only one, or all of them?`), altChoiceRow(S.side, k, list)); })(),
@@ -4750,7 +4766,7 @@ function sideCard(sd) {
     const ul = h('ul', { class: 'list' });
     for (const g of holes) ul.append(h('li', { class: 'item' },
       h('button', { class: 'go', onclick: () => goSide(sd, 'build', g.path.concat(g.san)) },
-        h('span', { class: 'san' }, g.san), h('span', { class: 'meta' }, `after ${lineText(g.path)} · ${Math.max(1, Math.round(100 * g.reach))}% of games`)),
+        h('span', { class: 'san' }, g.san), h('span', { class: 'meta' }, ecoName(g.path.concat(g.san)) ? h('span', { class: 'mvname' }, ecoName(g.path.concat(g.san))) : null, `after ${lineText(g.path)} · ${Math.max(1, Math.round(100 * g.reach))}% of games`)),
       h('button', { class: 'btn tiny', onclick: () => goSide(sd, 'build', g.path.concat(g.san)) }, 'Fix it')));
     card.append(h('h3', { class: 'hh3' }, 'Biggest holes'), ul);
   }
@@ -4931,7 +4947,7 @@ function explorerSection() {
       ul.append(h('li', { class: 'item' },
         h('button', { class: 'go', onclick: () => userMove(san), title: 'Look at ' + san },
           h('span', { class: 'san' }, san), h('span', { class: 'meter' }, h('i', { style: `width:${Math.round(100 * share)}%` })),
-          h('span', { class: 'meta' }, `${Math.round(100 * share)}% · ${n.toLocaleString()} games · ${sideName(S.side)} scores ${Math.round(100 * myScore)}%`)),
+          h('span', { class: 'meta' }, typeof moveName === 'function' && moveName(fen, san) ? h('span', { class: 'mvname' }, moveName(fen, san)) : null, share >= 0.02 ? `1 in ${Math.max(1, Math.round(1 / share))} games · ` : `${Math.round(100 * share)}% · `, `${n.toLocaleString()} games · ${sideName(S.side)} scores ${Math.round(100 * myScore)}%`)),
         covered ? h('span', { class: 'tag ok' }, 'in your prep') : saveBtn(san, mine ? '' : share >= 0.05 ? 'gap' : 'rare')));
     }
     if (!x.moves.length) ul.append(h('li', { class: 'empty' }, 'No games from this position at your level.'));
