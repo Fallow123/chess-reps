@@ -1889,7 +1889,7 @@ var EG_COURSE = [
         text: [
           "Queen against rook is a win, but one of the hardest technical tasks in chess: the defender keeps the rook near the king and looks for checks, pins and stalemates. The method is to drive the king to the edge, then aim for <b>Philidor's position</b>, where the defender is in zugzwang and the rook must leave the king to be forked by the queen.",
           "Practical rules: keep your king and queen close to each other so the rook cannot fork or skewer them. Use checks only when they gain something. Look for <b>queen forks</b> of king and rook; most wins end that way.",
-          "Within 50 moves, a careful defender can make it very difficult. Practise until the method is automatic."
+          "Within 50 moves, a careful defender can make it very difficult. Practice until the method is automatic."
         ],
         diagrams: [
           { fen: "8/8/4k3/2r5/8/8/8/3QK3", cap: "Queen against rook in the open. Bring the king forward, keep the queen and king together, and push the black king to an edge.", hl: ["d1"] }
@@ -2469,7 +2469,7 @@ function courseTask(eg, lead) {
     why: (lead || '') + `Stage ${nx.n}, ${nx.stage.title}. Read the lesson, then solve its practice positions to learn it.`, action: { type: 'course', lesson: nx.lesson.id } };
 }
 const courseRevTask = (d, i) => ({ id: 'crev-' + i, kind: 'endgames', courseId: d.id, title: `Course review: ${d.title}`, mins: 6,
-  why: `You last practised this ${d.days} day${d.days === 1 ? '' : 's'} ago. Three quick positions and questions keep it automatic.`, action: { type: 'course', review: d.id } });
+  why: `You last practiced this ${d.days} day${d.days === 1 ? '' : 's'} ago. Three quick positions and questions keep it automatic.`, action: { type: 'course', review: d.id } });
 const EG_CHAPTERS = [["queenmate","The queen mate",2],["rookmate","The rook mate",2],["twobishops","Two bishops",2],["square","The square of the pawn",2],["opposition","The opposition",2],["keysquares","Key squares",2],["pawnwin","Queening the pawn",3],["distant","Distant opposition",2],["holddraw","Holding the draw",3],["triangulation","Triangulation",2],["corresponding","Corresponding squares",2],["seventh","The seventh rank",2],["rookpawn","The rook pawn exception",2],["queenvspawn","Queen against a pawn",2],["rookvspawn","Rook against a pawn",2],["philidor","Philidor: the third rank",3],["lucena","Lucena: building the bridge",3],["rookpawngeneral","Rook and pawn, in general",3],["bishopknight","Bishop and knight",1]];
 // Monday first. 'focus' becomes whatever your games say needs the most work.
 const WEEK = ['openings', 'tactics', 'endgames', 'openings', 'focus', 'play', 'review'];
@@ -2487,7 +2487,7 @@ function weekThemes(weak) {
 
 const THEMES = { fork: 'fork', hangingPiece: 'hanging piece', mate: 'checkmate', mateIn1: 'mate in 1', mateIn2: 'mate in 2', mateIn3: 'mate in 3', pin: 'pin', skewer: 'skewer', discoveredAttack: 'discovered attack', backRankMate: 'back-rank mate', trappedPiece: 'trapped piece', deflection: 'deflection', attraction: 'attraction', sacrifice: 'sacrifice', defensiveMove: 'defensive move', quietMove: 'quiet move', advancedPawn: 'advanced pawn', promotion: 'promotion', zugzwang: 'zugzwang', intermezzo: 'in-between move', clearance: 'clearance', interference: 'interference', xRayAttack: 'x-ray', capturingDefender: 'capture-the-defender', exposedKing: 'exposed king', kingsideAttack: 'kingside attack', queensideAttack: 'queenside attack', rookEndgame: 'rook endgame', pawnEndgame: 'pawn endgame', bishopEndgame: 'bishop endgame', knightEndgame: 'knight endgame', queenEndgame: 'queen endgame', endgame: 'endgame', opening: 'opening', middlegame: 'middlegame', doubleCheck: 'double check', enPassant: 'en passant', castling: 'castling', underPromotion: 'underpromotion', smotheredMate: 'smothered mate', anastasiaMate: 'Anastasia mate', arabianMate: 'Arabian mate', bodenMate: 'Boden mate', hookMate: 'hook mate', dovetailMate: 'dovetail mate', doubleBishopMate: 'double-bishop mate', killBoxMate: 'kill-box mate', vukovicMate: 'Vuković mate', attackingF2F7: 'f2/f7 attack' };
 const themeName = t => THEMES[t] || t.replace(/([A-Z])/g, ' $1').toLowerCase();
-// Too broad to practise on their own.
+// Too broad to practice on their own.
 const BROAD_THEMES = new Set(['short', 'long', 'veryLong', 'oneMove', 'crushing', 'advantage', 'equality', 'master', 'masterVsMaster', 'superGM', 'mix', 'middlegame', 'opening', 'endgame', 'mate', 'healthyMix', 'playerGames']);
 // Where each task sends you, per site.
 const SITE = {
@@ -3379,13 +3379,13 @@ function startDrill(pool) {
 function loadLine() {
   const d = S.drill; const line = d.queue[d.i];
   if (!line) { d.done = true; render(); return; }
-  // A line you have never practised is walked through first: each of your moves is shown, you play it, then you play the whole line from memory.
+  // A line you have never practiced is walked through first: each of your moves is shown, you play it, then you play the whole line from memory.
   const learn = !d.recall && !S.cards[lineId(line)];
   Object.assign(d, { line, ply: 0, game: new Chess(), wrong: 0, mistakes: 0, sheet: [], note: null, busy: false, finished: false, learn, known: learn ? knownMoves() : null });
   d.recall = false;
   S.hint = null; S.sel = null; learnHint(d); render(); autoReply();
 }
-// Moves that belong to a line you have already practised: the walkthrough lets you play those without showing them.
+// Moves that belong to a line you have already practiced: the walkthrough lets you play those without showing them.
 function knownMoves() {
   const set = new Set();
   for (const l of D.lines) { if (!S.cards[lineId(l)]) continue; const c = new Chess(); for (const s of l) { set.add(posKey(c.fen()) + '|' + s); if (!c.move(s)) break; } }
@@ -3457,7 +3457,7 @@ function renderDrill(panel, bar) {
       h('p', { class: 'ask' }, `New lines start with a walkthrough: the board shows each of your moves and you play it, then you play the line again from memory. After that the board plays your opponents’ moves and you play your ${sn} prep from memory. Clean lines come back later each time; a slip brings the line back in 10 minutes.`),
       h('div', { class: 'row' },
         fresh.length ? h('button', { class: 'btn', onclick: () => startDrill(fresh) }, `Learn ${fresh.length} new`) : null,
-        h('button', { class: 'btn' + (fresh.length ? ' quiet' : ''), onclick: () => startDrill(rev.length ? rev : D.due), disabled: !D.due.length }, rev.length ? `Review ${rev.length} due` : 'Practise due lines'),
+        h('button', { class: 'btn' + (fresh.length ? ' quiet' : ''), onclick: () => startDrill(rev.length ? rev : D.due), disabled: !D.due.length }, rev.length ? `Review ${rev.length} due` : 'Practice due lines'),
         h('button', { class: 'btn quiet', onclick: () => startDrill(D.lines), disabled: !D.lines.length }, `All ${D.lines.length}`),
         branch.length ? h('button', { class: 'btn quiet', onclick: () => startDrill(branch) }, `Only after ${lineText(S.path)}`) : null)));
     const ul = h('ul', { class: 'list' }); const now = Date.now();
@@ -3854,9 +3854,9 @@ function renderToday() {
 
 // ---------- Home (openings app) ----------
 // One card per side: how big the repertoire is, how much of what players at your level play it covers,
-// what is due to practise, and the biggest holes. Below: where your own games left your prep.
+// what is due to practice, and the biggest holes. Below: where your own games left your prep.
 function goSide(sd, tab, path) { S.side = sd; S.tab = tab; S.drill = null; S.hint = null; goTo(path || []); refresh(); render(); window.scrollTo(0, 0); }
-function practise(sd) { goSide(sd, 'drill'); if (D.due.length) startDrill(D.due); }
+function practice(sd) { goSide(sd, 'drill'); if (D.due.length) startDrill(D.due); }
 function coverageOf(sd) { const xs = S.xgaps[sd]; if (!xs) return null; const miss = openHoles(sd).reduce((a, g) => a + g.reach, 0); return Math.max(0, Math.min(1, 1 - miss)); }
 function ring(p) {
   const r = 34, c = 2 * Math.PI * r, v = p == null ? 0 : p;
@@ -3891,9 +3891,9 @@ function sideCard(sd) {
   // Practice
   const todo = nNew + nDue;
   card.append(h('div', { class: 'hprac' + (todo ? ' due' : '') },
-    h('div', { class: 'grow' }, h('b', { class: 'hbig' }, todo ? `${todo} line${todo === 1 ? '' : 's'} to practise` : 'All practised'),
+    h('div', { class: 'grow' }, h('b', { class: 'hbig' }, todo ? `${todo} line${todo === 1 ? '' : 's'} to practice` : 'All practiced'),
       h('p', { class: 'note' }, todo ? [nDue ? `${nDue} due for review` : '', nDue && nNew ? ' · ' : '', nNew ? `${nNew} new` : ''].join('') : 'Nothing is due. Lines come back as you are about to forget them.')),
-    h('button', { class: 'btn' + (todo ? '' : ' quiet'), onclick: () => todo ? practise(sd) : goSide(sd, 'drill') }, todo ? 'Practise' : 'See lines')));
+    h('button', { class: 'btn' + (todo ? '' : ' quiet'), onclick: () => todo ? practice(sd) : goSide(sd, 'drill') }, todo ? 'Practice' : 'See lines')));
   // Holes
   const holes = openHoles(sd).slice(0, 3);
   if (holes.length) {
@@ -3914,7 +3914,7 @@ function renderHome() {
   const box = $('#rw-home'); box.replaceChildren();
   const hr = new Date().getHours(); const hi = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
   const todo = ['w', 'b'].reduce((a, sd) => a + (D.dueBoth ? D.dueBoth[sd] : 0), 0);
-  box.append(h('p', { class: 'eyebrow' }, 'Your openings'), h('h3', { class: 'plantitle' }, todo ? `${hi}. ${todo} line${todo === 1 ? '' : 's'} to practise.` : `${hi}. Nothing to practise right now.`));
+  box.append(h('p', { class: 'eyebrow' }, 'Your openings'), h('h3', { class: 'plantitle' }, todo ? `${hi}. ${todo} line${todo === 1 ? '' : 's'} to practice.` : `${hi}. Nothing to practice right now.`));
   box.append(h('div', { class: 'hcards' }, sideCard('w'), sideCard('b')));
   // Games vs repertoire
   const sec = h('section', { class: 'sec hgames' }, h('h2', {}, 'From your games'));
@@ -4776,7 +4776,7 @@ function mpDue() {
 const mpSolvedToday = () => Object.values(mpCards()).filter(c => c.last >= dayStart()).length;
 
 function startMp(pool) {
-  if (!pool.length) return toast('No mistakes to practise yet. Scan some games first.');
+  if (!pool.length) return toast('No mistakes to practice yet. Scan some games first.');
   S.mp = { queue: pool.slice(0, 20), i: 0, done: false, tally: { clean: 0, missed: 0 } };
   loadMp();
 }
@@ -4829,7 +4829,7 @@ function renderMistakes(panel, bar) {
       h('h3', {}, all.length ? (due.length ? `${due.length} position${due.length > 1 ? 's' : ''} to solve` : 'Nothing due right now') : 'No mistakes found yet'),
       h('p', { class: 'ask' }, 'Each one is a position from your own games where you went wrong. Find the move you missed. Solve it cleanly and it comes back in a day, then later each time; miss it and it comes back in 10 minutes.'),
       all.length ? h('div', { class: 'row' }, h('button', { class: 'btn', disabled: !due.length, onclick: () => startMp(due) }, due.length > 20 ? 'Solve the next 20' : 'Start'),
-        h('span', { class: 'note' }, `${all.length} from ${new Set(all.map(p => p.g.id)).size} engine-checked games · ${seen} practised`)) : null,
+        h('span', { class: 'note' }, `${all.length} from ${new Set(all.map(p => p.g.id)).size} engine-checked games · ${seen} practiced`)) : null,
       engineReady() ? h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: all.length ? 'btn quiet tiny' : 'btn', disabled: !!S.batch, onclick: async () => {
         await deepScan(15, (k, n) => { const e = $('#rw-mpscan'); if (e) e.textContent = `Engine checking game ${k} of ${n}…`; }); render(); } }, all.length ? 'Check my latest games' : 'Scan my last 15 games'), h('span', { class: 'note', id: 'rw-mpscan' })) : null));
     if (all.length) {
@@ -4954,7 +4954,7 @@ function weekReport(endAt) {
   else if (aCur != null) good.push(`Accuracy ${Math.round(aCur)}% in the games the engine checked.`);
   if (pz) (pw / pz >= 0.6 ? good : work).push(`${pz} puzzles, ${Math.round(100 * pw / pz)}% solved.`);
   if (planned) (days >= Math.ceil(planned * 0.6) ? good : work).push(`You finished the plan on ${days} of ${planned} days.`);
-  if (mpc) good.push(`You practised ${mpc} of your own mistakes.`);
+  if (mpc) good.push(`You practiced ${mpc} of your own mistakes.`);
   if (egn) good.push(`You solved ${egn} endgame chapter${egn > 1 ? 's' : ''}.`);
   const next = D.weak && D.weak[0] ? D.weak[0].text : null;
   const byDay = [];

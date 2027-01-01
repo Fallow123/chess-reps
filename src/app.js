@@ -681,13 +681,13 @@ function startDrill(pool) {
 function loadLine() {
   const d = S.drill; const line = d.queue[d.i];
   if (!line) { d.done = true; render(); return; }
-  // A line you have never practised is walked through first: each of your moves is shown, you play it, then you play the whole line from memory.
+  // A line you have never practiced is walked through first: each of your moves is shown, you play it, then you play the whole line from memory.
   const learn = !d.recall && !S.cards[lineId(line)];
   Object.assign(d, { line, ply: 0, game: new Chess(), wrong: 0, mistakes: 0, sheet: [], note: null, busy: false, finished: false, learn, known: learn ? knownMoves() : null });
   d.recall = false;
   S.hint = null; S.sel = null; learnHint(d); render(); autoReply();
 }
-// Moves that belong to a line you have already practised: the walkthrough lets you play those without showing them.
+// Moves that belong to a line you have already practiced: the walkthrough lets you play those without showing them.
 function knownMoves() {
   const set = new Set();
   for (const l of D.lines) { if (!S.cards[lineId(l)]) continue; const c = new Chess(); for (const s of l) { set.add(posKey(c.fen()) + '|' + s); if (!c.move(s)) break; } }
@@ -759,7 +759,7 @@ function renderDrill(panel, bar) {
       h('p', { class: 'ask' }, `New lines start with a walkthrough: the board shows each of your moves and you play it, then you play the line again from memory. After that the board plays your opponents’ moves and you play your ${sn} prep from memory. Clean lines come back later each time; a slip brings the line back in 10 minutes.`),
       h('div', { class: 'row' },
         fresh.length ? h('button', { class: 'btn', onclick: () => startDrill(fresh) }, `Learn ${fresh.length} new`) : null,
-        h('button', { class: 'btn' + (fresh.length ? ' quiet' : ''), onclick: () => startDrill(rev.length ? rev : D.due), disabled: !D.due.length }, rev.length ? `Review ${rev.length} due` : 'Practise due lines'),
+        h('button', { class: 'btn' + (fresh.length ? ' quiet' : ''), onclick: () => startDrill(rev.length ? rev : D.due), disabled: !D.due.length }, rev.length ? `Review ${rev.length} due` : 'Practice due lines'),
         h('button', { class: 'btn quiet', onclick: () => startDrill(D.lines), disabled: !D.lines.length }, `All ${D.lines.length}`),
         branch.length ? h('button', { class: 'btn quiet', onclick: () => startDrill(branch) }, `Only after ${lineText(S.path)}`) : null)));
     const ul = h('ul', { class: 'list' }); const now = Date.now();
@@ -1156,9 +1156,9 @@ function renderToday() {
 
 // ---------- Home (openings app) ----------
 // One card per side: how big the repertoire is, how much of what players at your level play it covers,
-// what is due to practise, and the biggest holes. Below: where your own games left your prep.
+// what is due to practice, and the biggest holes. Below: where your own games left your prep.
 function goSide(sd, tab, path) { S.side = sd; S.tab = tab; S.drill = null; S.hint = null; goTo(path || []); refresh(); render(); window.scrollTo(0, 0); }
-function practise(sd) { goSide(sd, 'drill'); if (D.due.length) startDrill(D.due); }
+function practice(sd) { goSide(sd, 'drill'); if (D.due.length) startDrill(D.due); }
 function coverageOf(sd) { const xs = S.xgaps[sd]; if (!xs) return null; const miss = openHoles(sd).reduce((a, g) => a + g.reach, 0); return Math.max(0, Math.min(1, 1 - miss)); }
 function ring(p) {
   const r = 34, c = 2 * Math.PI * r, v = p == null ? 0 : p;
@@ -1193,9 +1193,9 @@ function sideCard(sd) {
   // Practice
   const todo = nNew + nDue;
   card.append(h('div', { class: 'hprac' + (todo ? ' due' : '') },
-    h('div', { class: 'grow' }, h('b', { class: 'hbig' }, todo ? `${todo} line${todo === 1 ? '' : 's'} to practise` : 'All practised'),
+    h('div', { class: 'grow' }, h('b', { class: 'hbig' }, todo ? `${todo} line${todo === 1 ? '' : 's'} to practice` : 'All practiced'),
       h('p', { class: 'note' }, todo ? [nDue ? `${nDue} due for review` : '', nDue && nNew ? ' · ' : '', nNew ? `${nNew} new` : ''].join('') : 'Nothing is due. Lines come back as you are about to forget them.')),
-    h('button', { class: 'btn' + (todo ? '' : ' quiet'), onclick: () => todo ? practise(sd) : goSide(sd, 'drill') }, todo ? 'Practise' : 'See lines')));
+    h('button', { class: 'btn' + (todo ? '' : ' quiet'), onclick: () => todo ? practice(sd) : goSide(sd, 'drill') }, todo ? 'Practice' : 'See lines')));
   // Holes
   const holes = openHoles(sd).slice(0, 3);
   if (holes.length) {
@@ -1216,7 +1216,7 @@ function renderHome() {
   const box = $('#rw-home'); box.replaceChildren();
   const hr = new Date().getHours(); const hi = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
   const todo = ['w', 'b'].reduce((a, sd) => a + (D.dueBoth ? D.dueBoth[sd] : 0), 0);
-  box.append(h('p', { class: 'eyebrow' }, 'Your openings'), h('h3', { class: 'plantitle' }, todo ? `${hi}. ${todo} line${todo === 1 ? '' : 's'} to practise.` : `${hi}. Nothing to practise right now.`));
+  box.append(h('p', { class: 'eyebrow' }, 'Your openings'), h('h3', { class: 'plantitle' }, todo ? `${hi}. ${todo} line${todo === 1 ? '' : 's'} to practice.` : `${hi}. Nothing to practice right now.`));
   box.append(h('div', { class: 'hcards' }, sideCard('w'), sideCard('b')));
   // Games vs repertoire
   const sec = h('section', { class: 'sec hgames' }, h('h2', {}, 'From your games'));

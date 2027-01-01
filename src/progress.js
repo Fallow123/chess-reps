@@ -26,7 +26,7 @@ function mpDue() {
 const mpSolvedToday = () => Object.values(mpCards()).filter(c => c.last >= dayStart()).length;
 
 function startMp(pool) {
-  if (!pool.length) return toast('No mistakes to practise yet. Scan some games first.');
+  if (!pool.length) return toast('No mistakes to practice yet. Scan some games first.');
   S.mp = { queue: pool.slice(0, 20), i: 0, done: false, tally: { clean: 0, missed: 0 } };
   loadMp();
 }
@@ -79,7 +79,7 @@ function renderMistakes(panel, bar) {
       h('h3', {}, all.length ? (due.length ? `${due.length} position${due.length > 1 ? 's' : ''} to solve` : 'Nothing due right now') : 'No mistakes found yet'),
       h('p', { class: 'ask' }, 'Each one is a position from your own games where you went wrong. Find the move you missed. Solve it cleanly and it comes back in a day, then later each time; miss it and it comes back in 10 minutes.'),
       all.length ? h('div', { class: 'row' }, h('button', { class: 'btn', disabled: !due.length, onclick: () => startMp(due) }, due.length > 20 ? 'Solve the next 20' : 'Start'),
-        h('span', { class: 'note' }, `${all.length} from ${new Set(all.map(p => p.g.id)).size} engine-checked games · ${seen} practised`)) : null,
+        h('span', { class: 'note' }, `${all.length} from ${new Set(all.map(p => p.g.id)).size} engine-checked games · ${seen} practiced`)) : null,
       engineReady() ? h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: all.length ? 'btn quiet tiny' : 'btn', disabled: !!S.batch, onclick: async () => {
         await deepScan(15, (k, n) => { const e = $('#rw-mpscan'); if (e) e.textContent = `Engine checking game ${k} of ${n}…`; }); render(); } }, all.length ? 'Check my latest games' : 'Scan my last 15 games'), h('span', { class: 'note', id: 'rw-mpscan' })) : null));
     if (all.length) {
@@ -204,7 +204,7 @@ function weekReport(endAt) {
   else if (aCur != null) good.push(`Accuracy ${Math.round(aCur)}% in the games the engine checked.`);
   if (pz) (pw / pz >= 0.6 ? good : work).push(`${pz} puzzles, ${Math.round(100 * pw / pz)}% solved.`);
   if (planned) (days >= Math.ceil(planned * 0.6) ? good : work).push(`You finished the plan on ${days} of ${planned} days.`);
-  if (mpc) good.push(`You practised ${mpc} of your own mistakes.`);
+  if (mpc) good.push(`You practiced ${mpc} of your own mistakes.`);
   if (egn) good.push(`You solved ${egn} endgame chapter${egn > 1 ? 's' : ''}.`);
   const next = D.weak && D.weak[0] ? D.weak[0].text : null;
   const byDay = [];
