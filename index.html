@@ -1033,6 +1033,8 @@ a.brand:hover h1 { color: var(--amber); }
 
 #rw .mvname { display: block; color: var(--bone); font-weight: 600; }
 
+#rw .gapname { margin: 4px 0 2px; }
+
 
 </style>
 
@@ -3047,6 +3049,7 @@ function openingOf(path) { const c = new Chess(); let best = null; for (const s 
 const ecoName = path => { const o = openingOf(path); return o ? o.name : ''; };
 // The name a move leads to, only when it is a new name for that move.
 function moveName(fen, san) { const c = new Chess(fen); if (!c.move(san)) return ''; const o = ecoAt(c.fen()); return o ? o.name : ''; }
+const nameTag = path => { const n = ecoName(path); return n ? h('div', { class: 'opname gapname' }, n) : null; };
 function lineLabel(side, line) { const c = new Chess(); let lab = ''; for (const s of line) { if (!c.move(s)) break; const n = noteAt(side, c.fen()); if (n) lab = firstLine(n); } return lab || ecoName(line); }
 function saveDraft(sd) { LS.set('draft-' + sd, repToEdges(S.draft[sd])); }
 const inMap = (m, path, i) => { const c = new Chess(); for (let j = 0; j < i; j++) c.move(path[j]); return (m.get(posKey(c.fen())) || []).includes(path[i]); };
@@ -3273,7 +3276,7 @@ function altSection(limit) {
     for (const a of M.alts.slice(0, limit)) {
       const k = posKey(fenAfter(a.path));
       box.append(h('div', { class: 'gapi t-dev' },
-        h('div', {}, h('div', { class: 'after' }, 'After ' + lineText(a.path)),
+        h('div', {}, nameTag(a.path), h('div', { class: 'after' }, 'After ' + lineText(a.path)),
           h('div', { class: 'played' }, S.alt[S.side][k] && S.alt[S.side][k] !== 'both' ? `Training only ${S.alt[S.side][k]}` : S.alt[S.side][k] === 'both' ? 'Training all' : `Not decided yet: training all. ${a.list[0]} is the main line from your file.`),
           altChoiceRow(S.side, k, a.list, true)),
         h('div', { class: 'act' }, h('button', { class: 'btn tiny', onclick: () => { goTo(a.path); S.tab = 'build'; render(); window.scrollTo(0, 0); } }, 'Open'))));
@@ -3286,7 +3289,7 @@ function altSection(limit) {
   if (M.trans.length) {
     const box = h('div', { class: 'gaps' });
     for (const t of M.trans.slice(0, limit)) box.append(h('div', { class: 'gapi' },
-      h('div', {}, t.paths.map((p, i) => h('div', { class: i ? 'played' : 'after' }, (i ? 'also ' : '') + lineText(p)))),
+      h('div', {}, nameTag(t.paths[0]), t.paths.map((p, i) => h('div', { class: i ? 'played' : 'after' }, (i ? 'also ' : '') + lineText(p)))),
       h('div', { class: 'act' }, h('button', { class: 'btn tiny', onclick: () => { goTo(t.paths[0]); S.tab = 'build'; render(); window.scrollTo(0, 0); } }, 'Open'))));
     sec.append(box);
   }
@@ -3318,7 +3321,7 @@ function renderGaps(panel, bar) {
   if (xs && xs.length) {
     const xl = h('div', { class: 'gaps' });
     for (const g of xs.slice(0, 25)) xl.append(h('div', { class: 'gapi t-opp' },
-      h('div', {}, h('div', { class: 'after' }, lineText(g.path.concat(g.san))), h('div', { class: 'played' }, `Played ${Math.round(g.share * 100)}% of the time here · ${g.n.toLocaleString()} games`), h('div', { class: 'sub' }, `${sn} scores ${pc(g.score)} after it`)),
+      h('div', {}, nameTag(g.path.concat(g.san)), h('div', { class: 'after' }, lineText(g.path.concat(g.san))), h('div', { class: 'played' }, `Played ${Math.round(g.share * 100)}% of the time here · ${g.n.toLocaleString()} games`), h('div', { class: 'sub' }, `${sn} scores ${pc(g.score)} after it`)),
       h('div', { class: 'act' }, h('div', { class: 'num' }, Math.max(1, Math.round(g.reach * 100)) + '%', h('small', {}, 'of your games')), h('button', { class: 'btn tiny', onclick: () => { goTo(g.path.concat(g.san)); S.tab = 'build'; render(); } }, 'Fix it'))));
     xsec.append(xl);
   } else if (xs) xsec.append(h('p', { class: 'empty' }, 'No common reply is missing. Your prep covers what players at your level play.'));
@@ -3335,7 +3338,7 @@ function renderGaps(panel, bar) {
   if (ck && ck.length) {
     const cl = h('div', { class: 'gaps' });
     for (const m of ck) cl.append(h('div', { class: 'gapi ' + (m.loss >= 150 ? 't-opp' : 't-dev') },
-      h('div', {}, h('span', { class: 'tag ' + (m.loss >= 150 ? 'gap' : 'warn') }, m.loss >= 150 ? 'Mistake' : 'Dubious'), h('div', { class: 'after' }, lineText(m.path.concat(m.san))), h('div', { class: 'played' }, 'Stockfish prefers ', h('b', {}, m.best), ` · costs about ${(m.loss / 100).toFixed(1)} pawns`)),
+      h('div', {}, h('span', { class: 'tag ' + (m.loss >= 150 ? 'gap' : 'warn') }, m.loss >= 150 ? 'Mistake' : 'Dubious'), nameTag(m.path.concat(m.san)), h('div', { class: 'after' }, lineText(m.path.concat(m.san))), h('div', { class: 'played' }, 'Stockfish prefers ', h('b', {}, m.best), ` · costs about ${(m.loss / 100).toFixed(1)} pawns`)),
       h('div', { class: 'act' }, h('button', { class: 'btn tiny', onclick: () => { goTo(m.path); S.tab = 'build'; render(); } }, 'Review'))));
     csec.append(cl);
   } else if (ck) csec.append(h('p', { class: 'empty' }, 'Every move in your prep holds up.'));
@@ -3349,7 +3352,7 @@ function renderGaps(panel, bar) {
     const played = [...g.played.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 5);
     const who = g.type === 'dev' || g.type === 'nomove' ? 'You played ' : 'They played ';
     box.append(h('div', { class: 'gapi t-' + g.type },
-      h('div', {}, h('div', { class: 'row' }, h('span', { class: 'tag ' + tag }, label)),
+      h('div', {}, h('div', { class: 'row' }, h('span', { class: 'tag ' + tag }, label)), nameTag(g.path),
         h('div', { class: 'after' }, 'After ' + lineText(g.path)),
         h('div', { class: 'played' }, who, played.map(([s, e], i) => [i ? ', ' : '', h('b', {}, s), ` ${e.n}×`]), g.type === 'dev' ? ['. Your prep says ', h('b', {}, g.expect.join(' or ')), '.'] : ''),
         h('div', { class: 'sub' }, `You scored ${pct(g.points, g.scored)} in these games`)),
@@ -3358,7 +3361,7 @@ function renderGaps(panel, bar) {
   }
   for (const e of D.ends.slice(0, 30)) {
     box.append(h('div', { class: 'gapi t-nomove' },
-      h('div', {}, h('span', { class: 'tag gap' }, 'Unanswered'), h('div', { class: 'after' }, 'After ' + lineText(e.path)), h('div', { class: 'sub' }, 'You prepared their reply but no move for yourself.')),
+      h('div', {}, h('span', { class: 'tag gap' }, 'Unanswered'), nameTag(e.path), h('div', { class: 'after' }, 'After ' + lineText(e.path)), h('div', { class: 'sub' }, 'You prepared their reply but no move for yourself.')),
       h('div', { class: 'act' }, h('button', { class: 'btn tiny', onclick: () => { goTo(e.path); S.tab = 'build'; render(); } }, 'Answer it'))));
   }
   if (!box.children.length) box.append(h('p', { class: 'empty' }, S.games.length ? 'No gaps. Every game stayed in your prep until it ran out.' : 'No open ends in your prep yet.'));
@@ -4127,7 +4130,7 @@ function renderHome() {
       const top = played[0] ? played[0][0] : '';
       const who = g.type === 'opp' ? 'They played ' : 'You played ';
       box2.append(h('div', { class: 'gapi t-' + g.type },
-        h('div', {}, h('div', { class: 'row' }, h('span', { class: 'tag ' + tag }, label), h('span', { class: 'tag dim' }, 'as ' + sideName(sd))),
+        h('div', {}, h('div', { class: 'row' }, h('span', { class: 'tag ' + tag }, label), h('span', { class: 'tag dim' }, 'as ' + sideName(sd))), nameTag(g.path),
           h('div', { class: 'after' }, 'After ' + lineText(g.path)),
           h('div', { class: 'played' }, who, h('b', {}, top), g.type === 'dev' ? ['. Your prep says ', h('b', {}, g.expect.join(' or ')), '.'] : '')),
         h('div', { class: 'act' }, h('div', { class: 'num' }, String(g.games.length), h('small', {}, g.games.length === 1 ? 'game' : 'games')),
