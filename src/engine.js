@@ -120,7 +120,7 @@ async function explorer(fen) {
   return out;
 }
 function explorerError(e) {
-  return e && e.code === 'auth' ? 'Lichess wants a free account token for the explorer. Add one under Shape the plan on the Today tab.' : 'Could not reach the lichess explorer from this page.';
+  return e && e.code === 'auth' ? (typeof OPEN !== 'undefined' && OPEN ? 'The lichess explorer needs a free lichess token. Add one in Settings, under lichess.' : 'Lichess wants a free account token for the explorer. Add one under Shape the plan on the Today tab.') : 'Could not reach the lichess explorer from this page.';
 }
 function explorerSection() {
   const sec = h('section', { class: 'sec', id: 'rw-explorer' }, h('h2', {}, 'At your level on lichess'), h('p', { class: 'empty' }, 'Loading…'));
