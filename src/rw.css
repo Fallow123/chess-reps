@@ -278,3 +278,4 @@ input[type="password"]:focus { outline: 2px solid var(--amber); outline-offset: 
 .review .good { color: var(--sage); } .review .bad { color: var(--rust); }
 .acard p { margin: 0; }
 .review h2 { font-size: calc(15px * var(--fs, 1)); font-weight: 600; margin: 12px 0 4px; }
+.boardbar .sndbtn { margin-left: auto; }
