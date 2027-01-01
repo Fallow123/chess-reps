@@ -17,7 +17,7 @@ const lineText = path => path.map((s, i) => (i % 2 === 0 ? (i / 2 + 1) + '.' : '
 const S = {
   side: 'w', tab: 'today',
   settings: { mins: 40, cls: 'auto', rush: null }, plans: {}, stats: null,
-  rep: { w: new Map(), b: new Map() }, draft: { w: new Map(), b: new Map() },
+  rep: { w: new Map(), b: new Map() }, draft: { w: new Map(), b: new Map() }, notes: { w: {}, b: {} }, record: false,
   games: [], username: '', cards: {},
   path: [], game: new Chess(), sel: null, hint: null,
   drill: null, mp: null, th: null, lp: null, drillMode: 'lines', store: 'loading', batch: false, review: null, xgaps: { w: null, b: null }, checks: {},
@@ -35,8 +35,8 @@ const timers = {};
 function save(what) {
   clearTimeout(timers[what]);
   timers[what] = setTimeout(async () => {
-    const data = what === 'rep-w' ? { edges: repToEdges(S.rep.w), updated: Date.now() }
-      : what === 'rep-b' ? { edges: repToEdges(S.rep.b), updated: Date.now() }
+    const data = what === 'rep-w' ? { edges: repToEdges(S.rep.w), notes: cleanNotes(S.notes.w), updated: Date.now() }
+      : what === 'rep-b' ? { edges: repToEdges(S.rep.b), notes: cleanNotes(S.notes.b), updated: Date.now() }
       : what === 'cards' ? { cards: S.cards, updated: Date.now() }
       : { username: S.username, mins: S.settings.mins, cls: S.settings.cls, rush: S.settings.rush, engine: S.settings.engine !== false, lichessToken: S.settings.lichessToken || '', lichessUser: S.settings.lichessUser || '', site: S.settings.site || 'chesscom' };
     if (db) { try { await db.doc(DOCS[what]).set(data); } catch (e) { toast(e && e.code === 'quota_exceeded' ? 'Storage is full. Remove some imported games.' : 'Could not save that change. Check your connection.'); } }
@@ -76,6 +76,7 @@ async function load() {
   try {
     const [w, b, cards, set] = await Promise.all([get('rep/white'), get('rep/black'), get('drill/stats'), get('settings/main')]);
     S.rep.w = repFromEdges(w && w.edges); S.rep.b = repFromEdges(b && b.edges);
+    S.notes = { w: Object.assign({}, w && w.notes), b: Object.assign({}, b && b.notes) }; S.record = !!LS.get('record');
     S.draft.w = repFromEdges(LS.get('draft-w')); S.draft.b = repFromEdges(LS.get('draft-b'));
     // Prep used to be seeded from games. Those moves become drafts until you confirm them.
     if (!LS.get('prep-v2')) {
@@ -200,20 +201,29 @@ function userMove(san) {
   if (mpOn()) return mpMove(san);
   if (S.tab === 'drill') return drillMove(san);
   if (S.tab === 'gaps') S.tab = 'build';
-  // On Build, moves explore. Nothing joins your prep until you save it.
+  // On Build, moves explore. Nothing joins your prep until you save it, unless Record is on.
   S.game.move(san); S.path.push(san); S.hint = null;
+  if (S.record && S.tab === 'build') return saveLine(S.path, true);
   render();
 }
+// Your own notes, one per position (so a transposition finds the same note). Saved with the repertoire.
+function cleanNotes(n) { const o = {}; for (const [k, v] of Object.entries(n || {})) { const t = String(v || '').trim(); if (t) o[k] = t.slice(0, 2000); } return o; }
+const noteAt = (side, fen) => (S.notes[side] || {})[posKey(fen)] || '';
+const fenAfter = path => { const c = new Chess(); for (const s of path) c.move(s); return c.fen(); };
+function setNote(side, fen, text) { S.notes[side][posKey(fen)] = text; save('rep-' + side); }
+const firstLine = (t, n = 70) => { const l = String(t).split('\n')[0].trim(); return l.length > n ? l.slice(0, n - 1) + '…' : l; };
+// The name a line goes by: the first line of the last note along it.
+function lineLabel(side, line) { const c = new Chess(); let lab = ''; for (const s of line) { if (!c.move(s)) break; const n = noteAt(side, c.fen()); if (n) lab = firstLine(n); } return lab; }
 function saveDraft(sd) { LS.set('draft-' + sd, repToEdges(S.draft[sd])); }
 const inMap = (m, path, i) => { const c = new Chess(); for (let j = 0; j < i; j++) c.move(path[j]); return (m.get(posKey(c.fen())) || []).includes(path[i]); };
 const inPrep = (path, i) => inMap(S.rep[S.side], path, i);
 // Save every move of a line into your prep, and drop them from drafts.
-function saveLine(path) {
+function saveLine(path, quiet) {
   const rep = S.rep[S.side], dr = S.draft[S.side]; const c = new Chess(); let added = 0;
   for (const s of path) { const k = posKey(c.fen()); if (!rep.has(k)) rep.set(k, []); if (!rep.get(k).includes(s)) { rep.get(k).push(s); added++; }
     if (dr.has(k)) { dr.set(k, dr.get(k).filter(x => x !== s)); if (!dr.get(k).length) dr.delete(k); } c.move(s); }
   save('rep-' + S.side); saveDraft(S.side); refresh(); render();
-  toast(added ? `Saved ${added} move${added > 1 ? 's' : ''} to your ${sideName(S.side)} prep` : 'Already in your prep');
+  if (!quiet) toast(added ? `Saved ${added} move${added > 1 ? 's' : ''} to your ${sideName(S.side)} prep` : 'Already in your prep');
 }
 function discardDraft(k, s) { const dr = S.draft[S.side]; dr.set(k, (dr.get(k) || []).filter(x => x !== s)); if (!dr.get(k).length) dr.delete(k); saveDraft(S.side); render(); }
 function goTo(path) { S.game = new Chess(); S.path = []; for (const s of path) { if (!S.game.move(s)) break; S.path.push(s); } S.sel = null; S.hint = null; }
@@ -230,6 +240,11 @@ function renderBuild(panel, bar) {
     h('span', { class: 'grow' }),
     h('span', { class: 'store' }, { cloud: 'Saved to your account', local: 'Saved in this browser', loading: 'Loading…', error: 'Could not load saved data' }[S.store]));
 
+  const sn = sideName(S.side);
+  panel.append(h('section', { class: 'sec recbar' + (S.record ? ' on' : '') },
+    h('button', { class: 'btn' + (S.record ? '' : ' quiet'), 'aria-pressed': String(S.record), onclick: () => { S.record = !S.record; LS.set('record', S.record); if (S.record && S.path.length && S.path.some((_, i) => !inPrep(S.path, i))) saveLine(S.path); else render(); } }, S.record ? '● Recording' : 'Record as I play'),
+    h('p', { class: 'note' }, S.record ? `Every move you play is saved to your ${sn} prep straight away. For a sideline, press Back and play the other move. Press the button again to stop.`
+      : 'Following a course video? Turn this on and every move you play is saved, with no Save button to press.')));
   const line = h('div', { class: 'moveline' });
   if (!S.path.length) line.append(h('span', { class: 'empty' }, 'Starting position. Play a move or pick one below to look at it.'));
   const saved = S.path.map((_, i) => inPrep(S.path, i)); const firstOff = saved.indexOf(false);
@@ -239,6 +254,13 @@ function renderBuild(panel, bar) {
     h('div', {}, h('b', {}, `${S.path.length - firstOff} move${S.path.length - firstOff > 1 ? 's' : ''} not in your prep`), h('div', { class: 'note' }, 'You are exploring. Save the line to make it your standard; Gaps, Drill and your daily plan only use saved prep.')),
     h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => saveLine(S.path) }, 'Save this line'), h('button', { class: 'btn quiet', onclick: nav(S.path.slice(0, firstOff)) }, 'Back to my prep'))));
   panel.append(lineSec);
+  if (S.path.length) {
+    const fen = S.game.fen(); const side = S.side; let t = null;
+    const ta = h('textarea', { class: 'notebox', 'aria-label': 'Your note for this position', placeholder: 'The plan from the video, in your words. Drill shows it here.',
+      oninput: e => { const v = e.target.value; clearTimeout(t); t = setTimeout(() => setNote(side, fen, v), 400); },
+      onblur: e => { clearTimeout(t); setNote(side, fen, e.target.value); } }, noteAt(side, fen));
+    panel.append(h('section', { class: 'sec' }, h('h3', {}, 'Your note on this position'), ta, h('p', { class: 'note' }, 'The first line also names the line in your Drill list.')));
+  }
   if (S.movedToDraft && !LS.get('draft-note')) panel.append(h('section', { class: 'card acard' }, h('b', {}, 'Your prep is now only what you save'),
     h('p', { class: 'note' }, 'Moves that were filled in from your games are now drafts, marked below in each position. Confirm the ones you want as your standard and discard the rest. Until then, Gaps, Drill and your plan ignore them.'),
     h('div', { class: 'row' }, h('button', { class: 'btn quiet tiny', onclick: () => { LS.set('draft-note', true); render(); } }, 'Got it'))));
@@ -246,12 +268,13 @@ function renderBuild(panel, bar) {
   const idx = D.idx.get(k); const drafts = (S.draft[S.side].get(k) || []).filter(s => !list.includes(s));
   const ul = h('ul', { class: 'list' });
   const statText = s => { const st = idx && idx.get(s); return st ? `${st.n} of your games · you scored ${pct(st.pts, st.scored)}` : 'Not seen in your games yet'; };
+  const notePrev = s => { const c = new Chess(S.game.fen()); if (!c.move(s)) return null; const n = noteAt(S.side, c.fen()); return n ? h('span', { class: 'notep' }, firstLine(n, 90)) : null; };
   for (const s of list) ul.append(h('li', { class: 'item' },
-    h('button', { class: 'go', onclick: nav(S.path.concat(s)) }, h('span', { class: 'san' }, s), h('span', { class: 'meta' }, statText(s))),
+    h('button', { class: 'go', onclick: nav(S.path.concat(s)) }, h('span', { class: 'san' }, s), h('span', { class: 'meta' }, statText(s), notePrev(s))),
     h('span', { class: 'tag ok' }, list[0] === s && mine ? 'main' : 'saved'),
     h('button', { class: 'btn quiet tiny danger', 'aria-label': 'Remove ' + s, onclick: () => { rep.set(k, list.filter(x => x !== s)); save('rep-' + S.side); refresh(); render(); toast(s + ' removed, with everything after it'); } }, 'Remove')));
   for (const s of drafts) ul.append(h('li', { class: 'item draft' },
-    h('button', { class: 'go', onclick: nav(S.path.concat(s)) }, h('span', { class: 'san' }, s), h('span', { class: 'meta' }, statText(s))),
+    h('button', { class: 'go', onclick: nav(S.path.concat(s)) }, h('span', { class: 'san' }, s), h('span', { class: 'meta' }, statText(s), notePrev(s))),
     h('span', { class: 'tag warn' }, 'draft'),
     h('button', { class: 'btn tiny', onclick: () => saveLine(S.path.concat(s)) }, 'Confirm'),
     h('button', { class: 'btn quiet tiny', onclick: () => discardDraft(k, s) }, 'Discard')));
@@ -262,6 +285,7 @@ function renderBuild(panel, bar) {
     h('p', { class: 'ask' }, mine ? 'Your saved move here. Keep one main move; a second one is a sideline, and drills ask for both.' : 'The replies you have prepared for. Save every reply you meet often at your level.'),
     ul));
   afterMoves();
+  if (!S.path.length) panel.append(holesSection());
 
   if (idx && idx.size) {
     const rows = [...idx.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 8);
@@ -289,6 +313,21 @@ function renderBuild(panel, bar) {
     h('p', { class: 'ask' }, `Each row is played from the start and added to your ${sideName(S.side)} repertoire. Variations in a PGN are skipped, so give each one its own row.`), ta,
     h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn', onclick: () => bulkAdd(ta.value) }, 'Add lines')),
     h('div', { style: 'margin-top:14px' }, clearRow)));
+}
+// The most-reached replies you have no answer for, from the last lichess scan on Gaps. Answered ones drop off as you save.
+function holesSection() {
+  const side = S.side; const rep = S.rep[side]; const xs = S.xgaps[side];
+  const sec = h('section', { class: 'sec' }, h('h2', {}, `Biggest holes in your ${sideName(side)} prep`));
+  if (!xs) return sec.append(h('p', { class: 'ask' }, 'Common replies at your level that you have no answer for yet. Run the lichess check once to list them here.'),
+    h('div', { class: 'row' }, h('button', { class: 'btn quiet', onclick: () => { S.tab = 'gaps'; render(); } }, 'Check on the Gaps tab'))), sec;
+  const open = xs.filter(g => { const c = new Chess(); for (const s of g.path) { if (!(rep.get(posKey(c.fen())) || []).includes(s)) return false; c.move(s); } return !(rep.get(posKey(c.fen())) || []).includes(g.san); }).sort((a, b) => b.reach - a.reach).slice(0, 5);
+  const ul = h('ul', { class: 'list' });
+  for (const g of open) ul.append(h('li', { class: 'item' },
+    h('button', { class: 'go', onclick: nav(g.path.concat(g.san)) }, h('span', { class: 'san' }, g.san),
+      h('span', { class: 'meta' }, `after ${lineText(g.path)} · ${Math.max(1, Math.round(100 * g.reach))}% of your ${sideName(side)} games get here`)),
+    h('span', { class: 'tag gap' }, 'no answer')));
+  if (!open.length) ul.append(h('li', { class: 'empty' }, 'Every hole from the last check is filled. Check again on Gaps after you add more lines.'));
+  return sec.append(ul), sec;
 }
 // Save one suggested move from here, along with the line that leads to it.
 function saveBtn(san, tag) { return h('span', { class: 'row', style: 'gap:8px;flex-wrap:nowrap' }, tag ? h('span', { class: 'tag ' + (tag === 'gap' ? 'gap' : 'dim') }, tag) : null, h('button', { class: 'btn quiet tiny', onclick: () => saveLine(S.path.concat(san)) }, '+ Save')); }
@@ -526,6 +565,7 @@ function autoReply() {
   setTimeout(() => {
     if (S.drill !== d) return;
     const san = d.line[d.ply]; d.game.move(san); d.sheet.push({ san, ann: null }); d.ply++; d.busy = false;
+    const n = drillNote(d); if (n) d.note = n;
     if (d.ply >= d.line.length) finishLine(); else render();
   }, 620);
 }
@@ -533,7 +573,7 @@ function drillMove(san) {
   const d = S.drill; const want = d.line[d.ply];
   if (san === want) {
     d.game.move(san); d.sheet.push({ san, ann: d.wrong ? 'slow' : 'best' }); d.ply++; d.wrong = 0; S.hint = null;
-    d.note = null; render(); autoReply(); return;
+    d.note = drillNote(d); render(); autoReply(); return;
   }
   const alt = (S.rep[S.side].get(posKey(d.game.fen())) || []).includes(san);
   if (alt) { d.note = { cls: 'miss', text: `${san} is in your prep too, but this line goes the other way. Find the other move.` }; render(); return; }
@@ -542,6 +582,7 @@ function drillMove(san) {
   d.note = { cls: 'miss', text: d.wrong >= 2 ? `Still not it. Your prep plays ${want}.` : 'That is legal, but it is not your prep. Think about what you decided here.' };
   render();
 }
+const drillNote = d => { const n = noteAt(S.side, d.game.fen()); return n ? { cls: 'tip', text: n } : null; };
 function showMove() {
   const d = S.drill; const m = new Chess(d.game.fen()).move(d.line[d.ply]); if (!m) return;
   S.hint = { from: m.from, to: m.to }; if (!d.wrong) d.mistakes++; d.wrong = Math.max(d.wrong, 2);
@@ -576,7 +617,7 @@ function renderDrill(panel, bar) {
     for (const l of D.lines.slice(0, 40)) {
       const c = S.cards[lineId(l)];
       ul.append(h('li', { class: 'item' },
-        h('button', { class: 'go', onclick: () => startDrill([l]) }, h('span', { class: 'meta', style: 'color:var(--bone);font-size: calc(15px * var(--fs, 1))' }, lineText(l))),
+        h('button', { class: 'go', onclick: () => startDrill([l]) }, lineLabel(S.side, l) ? h('span', { class: 'san', style: 'font-size: calc(15px * var(--fs, 1))' }, lineLabel(S.side, l)) : null, h('span', { class: 'meta', style: 'color:var(--bone);font-size: calc(15px * var(--fs, 1))' }, lineText(l))),
         h('span', { class: 'tag ' + (!c ? 'dim' : c.due <= now ? 'warn' : 'ok') }, !c ? 'new' : c.due <= now ? 'due' : 'in ' + Math.max(1, Math.round((c.due - now) / 864e5)) + 'd')));
     }
     if (!D.lines.length) ul.append(h('li', { class: 'empty' }, `Your ${sn} repertoire is empty. Add moves in Build.`));
@@ -601,6 +642,7 @@ function renderDrill(panel, bar) {
     h('h2', {}, `Line ${d.i + 1} of ${d.queue.length}`),
     h('p', { class: 'who ' + (mine && !d.finished ? 'mine' : 'theirs') }, d.finished ? 'Line complete.' : mine ? `${sn} to play. Find your prep move.` : 'Your opponent is thinking…'),
     h('p', { class: 'lnote ' + (d.note ? d.note.cls : '') }, d.note ? d.note.text : ''),
+    d.finished && noteAt(S.side, d.game.fen()) ? h('p', { class: 'lnote tip' }, noteAt(S.side, d.game.fen())) : null,
     h('div', { class: 'row' },
       d.finished ? h('button', { class: 'btn', onclick: () => { d.i++; loadLine(); } }, d.i + 1 < d.queue.length ? 'Next line' : 'See how you did')
         : h('button', { class: 'btn quiet', onclick: showMove, disabled: !mine }, 'Show the move'),
