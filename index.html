@@ -606,6 +606,8 @@ body { color: var(--bone); font-family: var(--serif); font-size: calc(16px * var
 
 #rw .review h2 { font-size: calc(15px * var(--fs, 1)); font-weight: 600; margin: 12px 0 4px; }
 
+#rw .boardbar .sndbtn { margin-left: auto; }
+
 
 </style>
 <style>
@@ -3024,13 +3026,41 @@ function clickSq(sq) {
   S.sel = p && p.color === g.turn() && S.sel !== sq ? sq : null;
   renderBoard();
 }
+// Move sounds, made on the fly with Web Audio (no sound files). Device setting, on by default.
+const SFX = { ctx: null };
+const soundOn = () => LS.get('sound') !== false;
+function sfx(m) {
+  if (!m || !soundOn()) return;
+  try {
+    const A = SFX.ctx || (SFX.ctx = new (window.AudioContext || window.webkitAudioContext)());
+    if (A.state === 'suspended') A.resume();
+    const knock = (at, freq, vol, len) => {
+      const t = A.currentTime + at, n = Math.floor(A.sampleRate * len), buf = A.createBuffer(1, n, A.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 4);
+      const src = A.createBufferSource(); src.buffer = buf;
+      const f = A.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 1.4;
+      const g = A.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+      src.connect(f); f.connect(g); g.connect(A.destination); src.start(t);
+    };
+    const tone = (at, freq, vol, len) => {
+      const t = A.currentTime + at, o = A.createOscillator(), g = A.createGain(); o.type = 'sine'; o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+      o.connect(g); g.connect(A.destination); o.start(t); o.stop(t + len + 0.02);
+    };
+    const san = m.san || '';
+    if (m.captured || san.includes('x')) { knock(0, 1500, 1.1, 0.09); knock(0.055, 900, 0.9, 0.11); }
+    else knock(0, 1100, 1.0, 0.1);
+    if (san.includes('O-O')) knock(0.09, 1100, 0.8, 0.1);
+    if (/[+#]/.test(san)) tone(0.04, 880, 0.12, 0.22);
+  } catch (e) { /* no audio here */ }
+}
 function userMove(san) {
   if (thOn()) return threatAnswer(san);
   if (mpOn()) return mpMove(san);
   if (S.tab === 'drill') return drillMove(san);
   if (S.tab === 'gaps') S.tab = 'build';
   // On Build, moves explore. Nothing joins your prep until you save it, unless Record is on.
-  S.game.move(san); S.path.push(san); S.hint = null;
+  sfx(S.game.move(san)); S.path.push(san); S.hint = null;
   if (S.record && S.tab === 'build') return saveLine(S.path, true);
   render();
 }
@@ -3475,10 +3505,13 @@ function renderSettings() {
   // Plan + engine
   const setRow = (label, opts, cur, fn) => h('div', { class: 'setrow' }, h('span', { class: 'note' }, label), h('div', { class: 'seg' }, opts.map(([v, l]) => h('button', { 'aria-pressed': String(cur === v), onclick: () => fn(v) }, l))));
   const changed = () => { save('settings'); ensurePlan(true); render(); };
+  const soundRow = () => setRow('Move sound', [[true, 'On'], [false, 'Off']], soundOn(), v => { LS.set('sound', v); if (v) sfx({ san: 'e4' }); renderSettings(); });
   if (OPEN) box.append(h('section', { class: 'sec setsec' }, h('h2', {}, 'Board'),
+    soundRow(),
     setRow('Engine', [[true, 'On'], [false, 'Off']], S.settings.engine !== false, v => { S.settings.engine = v; save('settings'); render(); })));
   else box.append(h('section', { class: 'sec setsec' }, h('h2', {}, 'Daily plan'),
     setRow('Usual time', [[20, '20 min'], [40, '40 min'], [60, '1 hour'], [90, '90 min'], [120, '2 hours'], [180, '3 hours']], S.settings.mins, v => { S.settings.mins = v; changed(); }),
+    soundRow(),
     setRow('Games to play', [['auto', 'Auto'], ['rapid', 'Rapid'], ['blitz', 'Blitz'], ['bullet', 'Bullet']], S.settings.cls, v => { S.settings.cls = v; changed(); }),
     setRow('Engine', [[true, 'On'], [false, 'Off']], S.settings.engine !== false, v => { S.settings.engine = v; save('settings'); render(); })));
   box.append(h('section', { class: 'sec setsec' }, h('h2', {}, 'Reading'),
@@ -3590,7 +3623,7 @@ function autoReply() {
   d.busy = true;
   setTimeout(() => {
     if (S.drill !== d) return;
-    const san = d.line[d.ply]; d.game.move(san); d.sheet.push({ san, ann: null }); d.ply++; d.busy = false;
+    const san = d.line[d.ply]; sfx(d.game.move(san)); d.sheet.push({ san, ann: null }); d.ply++; d.busy = false;
     const n = drillNote(d); if (n) d.note = n; learnHint(d);
     if (d.ply >= d.line.length) finishLine(); else render();
   }, 620);
@@ -3598,7 +3631,7 @@ function autoReply() {
 function drillMove(san) {
   const d = S.drill; const want = d.line[d.ply];
   if (san === want) {
-    d.game.move(san); d.sheet.push({ san, ann: d.wrong ? 'slow' : 'best' }); d.ply++; d.wrong = 0; S.hint = null;
+    sfx(d.game.move(san)); d.sheet.push({ san, ann: d.wrong ? 'slow' : 'best' }); d.ply++; d.wrong = 0; S.hint = null;
     d.note = drillNote(d); learnHint(d); render(); autoReply(); return;
   }
   if (d.learn) { d.wrong++; const m = new Chess(d.game.fen()).move(want); S.hint = m ? { from: m.from, to: m.to, arrow: true } : null; d.note = { cls: 'miss', text: `Not this time. This line plays ${want}, marked on the board.` }; render(); return; }
@@ -5471,6 +5504,7 @@ function render() {
   $('#side-w').setAttribute('aria-pressed', String(S.side === 'w')); $('#side-b').setAttribute('aria-pressed', String(S.side === 'b'));
   const panel = $('#rw-panel'), bar = $('#rw-bar'); panel.replaceChildren(); bar.replaceChildren();
   ({ build: renderBuild, gaps: renderGaps, drill: renderDrill, games: renderGames })[S.tab](panel, bar);
+  if (S.tab === 'build' || S.tab === 'drill') bar.append(h('button', { class: 'btn quiet tiny sndbtn', 'aria-pressed': String(soundOn()), title: 'Move sound on or off', onclick: () => { const v = !soundOn(); LS.set('sound', v); if (v) sfx({ san: 'e4' }); render(); } }, soundOn() ? '🔊 Sound on' : '🔇 Sound off'));
   renderBoard();
   liveEval();
 }
@@ -5481,7 +5515,7 @@ document.addEventListener('keydown', e => {
   const back = e.key === 'ArrowLeft';
   if (S.tab === 'build') {
     if (back) { if (!S.path.length) return; goTo(S.path.slice(0, -1)); }
-    else { const k = posKey(S.game.fen()); const next = (S.rep[S.side].get(k) || [])[0] || (S.draft[S.side].get(k) || [])[0]; if (!next) return; goTo(S.path.concat(next)); }
+    else { const k = posKey(S.game.fen()); const next = (S.rep[S.side].get(k) || [])[0] || (S.draft[S.side].get(k) || [])[0]; if (!next) return; goTo(S.path.concat(next)); sfx({ san: next }); }
   } else if (S.tab === 'games' && S.review) {
     const R = S.review; const i = Math.max(0, Math.min(R.sans.length, R.idx + (back ? -1 : 1))); if (i === R.idx) return; R.idx = i; S.hint = null;
   } else return;
