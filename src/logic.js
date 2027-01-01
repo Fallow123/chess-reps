@@ -1,11 +1,23 @@
 // ---------- Repertoire logic (no DOM) ----------
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
-const posKey = fen => fen.split(' ').slice(0, 4).join(' ');
+// The en passant square only counts when a pawn can actually take en passant; otherwise 1.d4 d5 2.Nc3 Nf6 and 1.d4 Nf6 2.Nc3 d5 would look like different positions.
+const posKey = fen => {
+  const f = fen.split(' ');
+  if (f[3] && f[3] !== '-') {
+    // Keep it only if a pawn stands next to the pawn that just moved two squares.
+    const file = f[3].charCodeAt(0) - 97, rank = f[3][1] === '6' ? 5 : 4; // rank the capturing pawn stands on
+    const rows = f[0].split('/'); const row = rows[8 - rank]; const sq = []; for (const ch of row) { if (/\d/.test(ch)) for (let i = 0; i < +ch; i++) sq.push(''); else sq.push(ch); }
+    const mine = f[1] === 'w' ? 'P' : 'p';
+    if (sq[file - 1] !== mine && sq[file + 1] !== mine) f[3] = '-';
+  }
+  return f.slice(0, 4).join(' ');
+};
+const normKey = k => posKey(k + ' 0 1');
 
 function hashStr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return 'c' + (h >>> 0).toString(36); }
 
 // A repertoire is Map<positionKey, SAN[]>. Keys are positions, so transpositions share prep.
-function repFromEdges(edges) { const m = new Map(); for (const [k, s] of edges || []) { if (!m.has(k)) m.set(k, []); if (!m.get(k).includes(s)) m.get(k).push(s); } return m; }
+function repFromEdges(edges) { const m = new Map(); for (const [k0, s] of edges || []) { const k = normKey(k0); if (!m.has(k)) m.set(k, []); if (!m.get(k).includes(s)) m.get(k).push(s); } return m; }
 function repToEdges(rep) { const out = []; for (const [k, list] of reachable(rep)) for (const s of list) out.push([k, s]); return out; }
 // Positions reachable from the start; anything orphaned by a removal is dropped on save.
 function reachable(rep) {
@@ -37,20 +49,28 @@ function parseGame(text, maxPly) {
 function pgnEdges(text) {
   const hdr = {}; text.replace(/\[(\w+)\s+"([^"]*)"\]/g, (_, k, v) => { hdr[k] = v; });
   const start = hdr.FEN || 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
-  const body = text.replace(/\[[^\]]*\]/g, ' ').replace(/\{[^}]*\}/g, ' ').replace(/;[^\n]*/g, ' ')
+  // Comments are kept (as the author's words on the position after the move they follow), everything else is stripped.
+  const cmts = [];
+  const body = text.replace(/\[[^\]]*\]/g, ' ').replace(/\{([^}]*)\}/g, (_, c) => { cmts.push(c); return ` \u0001${cmts.length - 1} `; }).replace(/;[^\n]*/g, ' ')
     .replace(/\$\d+/g, ' ').replace(/\d+\.(\.\.)?/g, ' ').replace(/(1-0|0-1|1\/2-1\/2|\*)/g, ' ')
     .replace(/[()]/g, m => ` ${m} `);
+  const notes = {};
   const edges = []; const stack = []; let cur = new Chess(start), prev = null, dead = false, vars = 0;
   for (let t of body.split(/\s+/).filter(Boolean)) {
     if (t === '(') { stack.push({ fen: cur.fen(), prev, dead }); vars++; dead = dead || !prev; cur = new Chess(prev || start); prev = null; continue; }
     if (t === ')') { const s = stack.pop(); if (!s) continue; cur = new Chess(s.fen); prev = s.prev; dead = s.dead; continue; }
+    if (t[0] === '\u0001') {
+      if (dead) continue;
+      const c = cmts[+t.slice(1)].replace(/\[%[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim(); if (!c) continue;
+      const k = posKey(cur.fen()); notes[k] = notes[k] && !notes[k].includes(c) ? notes[k] + '\n' + c : (notes[k] || c); continue;
+    }
     if (dead) continue;
     t = t.replace(/[!?]+$/, ''); if (!t) continue;
     const f = cur.fen(); const m = cur.move(t, { sloppy: true });
     if (!m) { dead = true; continue; }
     edges.push([posKey(f), m.san]); prev = f;
   }
-  return { edges, vars };
+  return { edges, vars, notes };
 }
 // chess.com buckets by estimated duration: base + 40 x increment.
 function timeClass(tc) {
@@ -170,12 +190,15 @@ function openEnds(rep, side) {
 }
 
 // Every line from the start (or a prefix) to a leaf, as SAN arrays.
-function allLines(rep, prefix = []) {
-  const lines = []; const c = new Chess();
+// only: posKey -> the one move you chose to train there ('both' trains all); the others stay saved but untrained.
+// once: a position reached again by another move order ends that line there, so what follows is drilled once.
+function allLines(rep, prefix = [], only, once) {
+  const lines = []; const c = new Chess(); const done = new Set();
   for (const s of prefix) if (!c.move(s)) return lines;
   const walk = (fen, path, seen) => {
-    const k = posKey(fen); const list = rep.get(k) || [];
-    if (!list.length || seen.has(k) || path.length > 40) { if (path.length) lines.push(path); return; }
+    const k = posKey(fen); const full = rep.get(k) || []; const pick = only && only[k]; const list = pick && pick !== 'both' && full.includes(pick) ? [pick] : full;
+    if (!list.length || seen.has(k) || path.length > 40 || (once && done.has(k))) { if (path.length) lines.push(path); return; }
+    if (once) done.add(k);
     const s2 = new Set(seen); s2.add(k);
     for (const s of list) { const cc = new Chess(fen); if (cc.move(s)) walk(cc.fen(), path.concat(s), s2); }
   };

@@ -19,7 +19,7 @@ const OPEN = window.PS_MODE === 'openings';
 const S = {
   side: 'w', tab: OPEN ? 'home' : 'today',
   settings: { mins: 40, cls: 'auto', rush: null }, plans: {}, stats: null,
-  rep: { w: new Map(), b: new Map() }, draft: { w: new Map(), b: new Map() }, notes: { w: {}, b: {} }, record: false,
+  rep: { w: new Map(), b: new Map() }, alt: { w: {}, b: {} }, author: { w: {}, b: {} }, draft: { w: new Map(), b: new Map() }, notes: { w: {}, b: {} }, record: false,
   games: [], username: '', cards: {},
   path: [], game: new Chess(), sel: null, hint: null,
   drill: null, mp: null, th: null, lp: null, drillMode: 'lines', store: 'loading', batch: false, review: null, xgaps: { w: null, b: null }, checks: {},
@@ -37,8 +37,8 @@ const timers = {};
 function save(what) {
   clearTimeout(timers[what]);
   timers[what] = setTimeout(async () => {
-    const data = what === 'rep-w' ? { edges: repToEdges(S.rep.w), notes: cleanNotes(S.notes.w), updated: Date.now() }
-      : what === 'rep-b' ? { edges: repToEdges(S.rep.b), notes: cleanNotes(S.notes.b), updated: Date.now() }
+    const data = what === 'rep-w' ? { edges: repToEdges(S.rep.w), notes: cleanNotes(S.notes.w), author: S.author.w, alt: S.alt.w, updated: Date.now() }
+      : what === 'rep-b' ? { edges: repToEdges(S.rep.b), notes: cleanNotes(S.notes.b), author: S.author.b, alt: S.alt.b, updated: Date.now() }
       : what === 'cards' ? { cards: S.cards, updated: Date.now() }
       : { username: S.username, mins: S.settings.mins, cls: S.settings.cls, rush: S.settings.rush, engine: S.settings.engine !== false, lichessToken: S.settings.lichessToken || '', lichessUser: S.settings.lichessUser || '', site: S.settings.site || 'chesscom' };
     if (db) { try { await db.doc(DOCS[what]).set(data); } catch (e) { toast(e && e.code === 'quota_exceeded' ? 'Storage is full. Remove some imported games.' : 'Could not save that change. Check your connection.'); } }
@@ -78,7 +78,10 @@ async function load() {
   try {
     const [w, b, cards, set] = await Promise.all([get('rep/white'), get('rep/black'), get('drill/stats'), get('settings/main')]);
     S.rep.w = repFromEdges(w && w.edges); S.rep.b = repFromEdges(b && b.edges);
-    S.notes = { w: Object.assign({}, w && w.notes), b: Object.assign({}, b && b.notes) }; S.record = !!LS.get('record');
+    const nn = o => { const out = {}; for (const [k, v] of Object.entries(o || {})) { const nk = normKey(k); out[nk] = out[nk] ? out[nk] + '\n' + v : v; } return out; };
+    S.notes = { w: nn(w && w.notes), b: nn(b && b.notes) };
+    const na = o => { const out = {}; for (const [k, v] of Object.entries(o || {})) out[normKey(k)] = v; return out; };
+    S.alt = { w: na(w && w.alt), b: na(b && b.alt) }; S.author = { w: nn(w && w.author), b: nn(b && b.author) }; S.record = !!LS.get('record');
     S.draft.w = repFromEdges(LS.get('draft-w')); S.draft.b = repFromEdges(LS.get('draft-b'));
     // Prep used to be seeded from games. Those moves become drafts until you confirm them.
     if (!LS.get('prep-v2')) {
@@ -124,7 +127,8 @@ function refresh() {
   D.idx = gameIndex(S.games, S.side);
   D.gaps = analyzeGaps(rep, S.games, S.side, depthTarget());
   D.ends = openEnds(rep, S.side);
-  D.lines = allLines(rep);
+  D.lines = trainLines(S.side);
+  D.map = repMap(S.side);
   const now = Date.now();
   D.due = D.lines.filter(l => { const c = S.cards[lineId(l)]; return !c || c.due <= now; });
   const live = onLichess() && S.li && S.li.ratings || null;
@@ -136,9 +140,9 @@ function refresh() {
     D.recentLosses = mg.filter(g => g.score === 0).sort((a, b) => gameTime(b) - gameTime(a)).slice(0, 5);
   }
   D.gapsBoth = { w: analyzeGaps(S.rep.w, S.games, 'w', depthTarget()), b: analyzeGaps(S.rep.b, S.games, 'b', depthTarget()) };
-  D.linesBoth = { w: S.side === 'w' ? D.lines.length : allLines(S.rep.w).length, b: S.side === 'b' ? D.lines.length : allLines(S.rep.b).length };
+  D.linesBoth = { w: S.side === 'w' ? D.lines.length : trainLines('w').length, b: S.side === 'b' ? D.lines.length : trainLines('b').length };
   D.dueBoth = { w: 0, b: 0 };
-  for (const sd of ['w', 'b']) D.dueBoth[sd] = (sd === S.side ? D.lines : allLines(S.rep[sd])).filter(l => { const c = S.cards[hashStr(sd + ':' + l.join(' '))]; return !c || c.due <= now; }).length;
+  for (const sd of ['w', 'b']) D.dueBoth[sd] = (sd === S.side ? D.lines : trainLines(sd)).filter(l => { const c = S.cards[hashStr(sd + ':' + l.join(' '))]; return !c || c.due <= now; }).length;
   D.weak = weaknesses(D.profile, D.gapsBoth, D.linesBoth);
   const gc = D.gaps.list.filter(g => g.type !== 'short').length + D.ends.length;
   $('#count-gaps').textContent = gc ? String(gc) : '';
@@ -268,6 +272,7 @@ function userMove(san) {
 }
 // Your own notes, one per position (so a transposition finds the same note). Saved with the repertoire.
 function cleanNotes(n) { const o = {}; for (const [k, v] of Object.entries(n || {})) { const t = String(v || '').trim(); if (t) o[k] = t.slice(0, 2000); } return o; }
+const authorAt = (side, fen) => (S.author[side] || {})[posKey(fen)] || '';
 const noteAt = (side, fen) => (S.notes[side] || {})[posKey(fen)] || '';
 const fenAfter = path => { const c = new Chess(); for (const s of path) c.move(s); return c.fen(); };
 function setNote(side, fen, text) { S.notes[side][posKey(fen)] = text; save('rep-' + side); }
@@ -314,7 +319,7 @@ function renderBuild(panel, bar) {
   const fresh = FD ? [] : D.lines.filter(l => !S.cards[lineId(l)]);
   if (!FD && D.lines.length) {
     const all = learnedOf(S.side, D.lines);
-    const branch = S.path.length ? allLines(S.rep[S.side], S.path) : [];
+    const branch = S.path.length ? trainLines(S.side, S.path) : [];
     const bst = branch.length && branch.length < D.lines.length ? learnedOf(S.side, branch) : null;
     const bFresh = bst ? branch.filter(l => !S.cards[lineId(l)]) : [];
     panel.append(h('section', { class: 'learnbox' },
@@ -341,6 +346,7 @@ function renderBuild(panel, bar) {
     const ta = h('textarea', { class: 'notebox', 'aria-label': 'Your note for this position', placeholder: 'The plan from the video, in your words. Drill shows it here.',
       oninput: e => { const v = e.target.value; clearTimeout(t); t = setTimeout(() => setNote(side, fen, v), 400); },
       onblur: e => { clearTimeout(t); setNote(side, fen, e.target.value); } }, noteAt(side, fen));
+    const au = authorAt(side, fen); if (au) panel.append(h('section', { class: 'author' }, h('p', { class: 'au-h' }, 'The author says'), h('p', { class: 'au-t' }, au)));
     panel.append(h('section', { class: 'sec' }, h('h3', {}, 'Your note on this position'), ta, h('p', { class: 'note' }, 'The first line also names the line in your Drill list.')));
   }
   if (S.movedToDraft && !LS.get('draft-note')) panel.append(h('section', { class: 'card acard' }, h('b', {}, 'Your prep is now only what you save'),
@@ -353,7 +359,8 @@ function renderBuild(panel, bar) {
   const notePrev = s => { const c = new Chess(S.game.fen()); if (!c.move(s)) return null; const n = noteAt(S.side, c.fen()); return n ? h('span', { class: 'notep' }, firstLine(n, 90)) : null; };
   for (const s of list) ul.append(h('li', { class: 'item' },
     h('button', { class: 'go', onclick: nav(S.path.concat(s)) }, h('span', { class: 'san' }, s), h('span', { class: 'meta' }, statText(s), notePrev(s))),
-    h('span', { class: 'tag ok' }, list[0] === s && mine ? 'main' : 'saved'),
+    h('span', { class: 'tag ' + (mine && S.alt[S.side][k] && S.alt[S.side][k] !== 'both' && S.alt[S.side][k] !== s ? 'dim' : 'ok') }, mine && S.alt[S.side][k] && S.alt[S.side][k] !== 'both' && S.alt[S.side][k] !== s ? 'not trained' : list[0] === s && mine ? 'main' : 'saved'),
+    mine && list.length > 1 && list[0] !== s ? h('button', { class: 'btn quiet tiny', onclick: () => makeMain(S.side, k, s) }, 'Make main') : null,
     h('button', { class: 'btn quiet tiny danger', 'aria-label': 'Remove ' + s, onclick: () => { rep.set(k, list.filter(x => x !== s)); save('rep-' + S.side); refresh(); render(); toast(s + ' removed, with everything after it'); } }, 'Remove')));
   for (const s of drafts) ul.append(h('li', { class: 'item draft' },
     h('button', { class: 'go', onclick: nav(S.path.concat(s)) }, h('span', { class: 'san' }, s), h('span', { class: 'meta' }, statText(s), notePrev(s))),
@@ -362,6 +369,11 @@ function renderBuild(panel, bar) {
     h('button', { class: 'btn quiet tiny', onclick: () => discardDraft(k, s) }, 'Discard')));
   if (!list.length && !drafts.length) ul.append(h('li', { class: 'empty' }, mine ? 'No move saved here. Look at the suggestions below, play the one you want, then save the line.' : 'No replies saved. Save the ones you expect to meet, starting with the most common.'));
   const afterMoves = () => { if (S.settings.engine !== false || !engineOk()) panel.append(engineSection()); if (!FD) panel.append(explorerSection()); };
+  const others = D.map && S.path.length ? [D.map.first.get(k)].concat(D.map.extra.get(k) || []).filter(p => p && p.join(' ') !== S.path.join(' ')) : [];
+  if (others.length) panel.append(h('p', { class: 'lnote tip' }, `Same position as after ${others.slice(0, 2).map(lineText).join(' and ')}. What you save here counts for both move orders, and Practice drills what follows once.`));
+  if (mine && list.length > 1) { const ch = S.alt[S.side][k]; panel.append(h('section', { class: 'altbox' },
+    h('p', { class: 'note', style: 'margin:0;color:var(--bone)' }, ch && ch !== 'both' ? `You have ${list.length} moves saved here and train only ${ch}. The other${list.length > 2 ? 's stay' : ' stays'} saved as an alternative.` : ch === 'both' ? `You have ${list.length} moves saved here and train all of them.` : `You have ${list.length} moves saved here: ${list.join(' and ')}. ${list[0]} is the main line in what you saved it from. The engine and the lichess numbers below help you compare. Which do you want to train?`),
+    altChoiceRow(S.side, k, list))); }
   panel.append(h('section', { class: 'sec' },
     h('h3', {}, mine ? 'Your move' : 'Their replies'),
     h('p', { class: 'ask' }, mine ? 'Your saved move here. Keep one main move; a second one is a sideline, and drills ask for both.' : 'The replies you have prepared for. Save every reply you meet often at your level.'),
@@ -425,19 +437,89 @@ function pgnImportBtn(label = 'Import PGN file') {
   return h('span', {}, inp, h('button', { class: 'btn tiny', title: `Add every move in a .pgn file, side variations included, to your ${sideName(S.side)} repertoire`, onclick: () => inp.click() }, label));
 }
 function bulkAdd(text) {
-  const rep = S.rep[S.side]; let added = 0, lines = 0, vars = 0; const before = new Set(D.lines.map(l => l.join(' ')));
+  const rep = S.rep[S.side]; let added = 0, lines = 0, vars = 0, cmts = 0; const before = new Set(D.lines.map(l => l.join(' ')));
   const rows = /\[\w+ "/.test(text) ? splitPgn(text) : /[(]/.test(text) ? [text] : text.split(/\n+/);
   for (const row of rows) {
     const r = pgnEdges(row); if (!r.edges.length) continue; lines++; vars += r.vars;
+    for (const [k, c] of Object.entries(r.notes || {})) { const cur = S.author[S.side][k]; if (!cur) { S.author[S.side][k] = c.slice(0, 3000); cmts++; } else if (!cur.includes(c)) { S.author[S.side][k] = (cur + '\n' + c).slice(0, 3000); cmts++; } }
     for (const [k, s] of r.edges) { if (!rep.has(k)) rep.set(k, []); if (!rep.get(k).includes(s)) { rep.get(k).push(s); added++; } }
   }
   if (!lines) return toast('No moves found. Write them like 1. e4 e5 2. Nf3');
   save('rep-' + S.side); refresh();
-  const msg = `Read ${lines} line${lines === 1 ? '' : 's'}${vars ? ` with ${vars} variation${vars === 1 ? '' : 's'}` : ''}, added ${added} new move${added === 1 ? '' : 's'}`;
+  const msg = `Read ${lines} line${lines === 1 ? '' : 's'}${vars ? ` with ${vars} variation${vars === 1 ? '' : 's'}` : ''}, added ${added} new move${added === 1 ? '' : 's'}${cmts ? ` and ${cmts} author comment${cmts === 1 ? '' : 's'}` : ''}`;
   // Like a course: the new lines are walked through move by move straight away, then drilled from memory.
   const fresh = D.lines.filter(l => !before.has(l.join(' ')) && !S.cards[lineId(l)]);
   if (OPEN && fresh.length) { S.tab = 'drill'; S.drill = null; goTo([]); render(); window.scrollTo(0, 0); startDrill(fresh); toast(msg + `. Walking you through ${fresh.length === 1 ? 'it' : 'the ' + fresh.length + ' new lines'} now.`); return; }
   render(); toast(msg);
+}
+
+// ---------- Alternatives and transpositions ----------
+// Walks each position once. Alternatives: positions where you have more than one move saved.
+// Transpositions: positions your prep reaches by more than one move order (the moves after them are shared).
+function repMap(side) {
+  const rep = S.rep[side]; const first = new Map(); const extra = new Map(); const queue = [[START_FEN, []]];
+  first.set(posKey(START_FEN), []);
+  while (queue.length) {
+    const [fen, path] = queue.shift(); if (path.length > 40) continue;
+    for (const san of rep.get(posKey(fen)) || []) {
+      const c = new Chess(fen); if (!c.move(san)) continue; const k = posKey(c.fen()); const p2 = path.concat(san);
+      if (!first.has(k)) { first.set(k, p2); queue.push([c.fen(), p2]); }
+      else { if (!extra.has(k)) extra.set(k, []); if (extra.get(k).length < 4) extra.get(k).push(p2); }
+    }
+  }
+  const alts = [], trans = [];
+  for (const [k, path] of first) { const list = rep.get(k) || []; const c = new Chess(); for (const x of path) c.move(x); if (c.turn() === side && list.length > 1) alts.push({ path, list }); }
+  for (const [k, ps] of extra) trans.push({ key: k, paths: [first.get(k)].concat(ps) });
+  alts.sort((a, b) => a.path.length - b.path.length); trans.sort((a, b) => a.paths[0].length - b.paths[0].length);
+  return { alts, trans, first, extra };
+}
+const trainLines = (sd, prefix = []) => allLines(S.rep[sd], prefix, S.alt[sd], true);
+// Your choice at a position with more than one of your moves: a move (train only that one) or 'both' (train all).
+// The saved order is left alone, so the first move stays the one your course or file gave as its main line.
+function setAlt(side, k, choice) {
+  S.alt[side][k] = choice; save('rep-' + side); refresh();
+  // A session in progress drops the lines you no longer train.
+  const d = S.drill; if (d && !d.done && side === S.side) {
+    const keep = new Set(D.lines.map(l => l.join(' ')));
+    const cur = d.queue[d.i]; d.queue = d.queue.filter((l, j) => j <= d.i || keep.has(l.join(' ')));
+    if (!keep.has(cur.join(' ')) && !d.finished) { d.queue.splice(d.i, 1); if (d.i >= d.queue.length) { d.done = true; render(); return; } loadLine(); return; }
+  }
+  render();
+}
+function altChoiceRow(side, k, list, compact) {
+  const ch = S.alt[side][k];
+  return h('div', { class: 'altpick' + (compact ? ' compact' : '') },
+    list.map((san, i) => h('button', { class: 'btn tiny' + (ch === san ? '' : ' quiet'), 'aria-pressed': String(ch === san), title: i === 0 ? 'The main line in the file or course you saved it from' : '', onclick: () => { setAlt(side, k, san); toast(`Training only ${san} here. The other move${list.length > 2 ? 's stay' : ' stays'} saved.`); } }, i === 0 ? `Only ${san} · main` : `Only ${san}`)),
+    h('button', { class: 'btn tiny' + (ch === 'both' ? '' : ' quiet'), 'aria-pressed': String(ch === 'both'), onclick: () => { setAlt(side, k, 'both'); toast('Training every move here'); } }, list.length > 2 ? 'Train all' : 'Train both'));
+}
+function makeMain(side, k, san) { const list = S.rep[side].get(k) || []; S.rep[side].set(k, [san].concat(list.filter(x => x !== san))); save('rep-' + side); refresh(); render(); toast(san + ' is now your main move here'); }
+function altSection(limit) {
+  const M = D.map || repMap(S.side); const sec = h('section', { class: 'sec' });
+  sec.append(h('h2', {}, `Alternatives in your ${sideName(S.side)} prep`),
+    h('p', { class: 'ask' }, M.alts.length ? `${M.alts.length} position${M.alts.length === 1 ? ' has' : 's have'} more than one move of yours saved. Choose to train only one of them (the others stay saved, out of your training and your to-learn count) or all of them. You can change it any time.` : 'Every position has one move of yours saved. No choices to make.'));
+  if (M.alts.length) {
+    const box = h('div', { class: 'gaps' });
+    for (const a of M.alts.slice(0, limit)) {
+      const k = posKey(fenAfter(a.path));
+      box.append(h('div', { class: 'gapi t-dev' },
+        h('div', {}, h('div', { class: 'after' }, 'After ' + lineText(a.path)),
+          h('div', { class: 'played' }, S.alt[S.side][k] && S.alt[S.side][k] !== 'both' ? `Training only ${S.alt[S.side][k]}` : S.alt[S.side][k] === 'both' ? 'Training all' : `Not decided yet: training all. ${a.list[0]} is the main line from your file.`),
+          altChoiceRow(S.side, k, a.list, true)),
+        h('div', { class: 'act' }, h('button', { class: 'btn tiny', onclick: () => { goTo(a.path); S.tab = 'build'; render(); window.scrollTo(0, 0); } }, 'Open'))));
+    }
+    sec.append(box);
+    if (M.alts.length > limit) sec.append(h('p', { class: 'note' }, `Showing the first ${limit} by move number.`));
+  }
+  sec.append(h('h2', { style: 'margin-top:22px' }, 'Same position, different move order'),
+    h('p', { class: 'ask' }, M.trans.length ? `${M.trans.length} position${M.trans.length === 1 ? ' is' : 's are'} reached by more than one move order. Pawnstorm treats them as one position, so what you save after it counts for every move order. Practice drills what follows once, and the other move order only up to where it joins.` : 'No transpositions: each position in your prep is reached one way.'));
+  if (M.trans.length) {
+    const box = h('div', { class: 'gaps' });
+    for (const t of M.trans.slice(0, limit)) box.append(h('div', { class: 'gapi' },
+      h('div', {}, t.paths.map((p, i) => h('div', { class: i ? 'played' : 'after' }, (i ? 'also ' : '') + lineText(p)))),
+      h('div', { class: 'act' }, h('button', { class: 'btn tiny', onclick: () => { goTo(t.paths[0]); S.tab = 'build'; render(); window.scrollTo(0, 0); } }, 'Open'))));
+    sec.append(box);
+  }
+  return sec;
 }
 
 // ---------- Gaps ----------
@@ -456,6 +538,7 @@ function renderGaps(panel, bar) {
     h('div', { class: 'stat' }, h('b', {}, String(G.games)), h('span', {}, 'games as ' + sn)),
     h('div', { class: 'stat' }, h('b', {}, (G.avgBook / 2).toFixed(1)), h('span', {}, 'moves in prep, on average')),
     h('div', { class: 'stat' }, h('b', {}, pct(G.early, G.games)), h('span', {}, 'hit a gap before move 8'))));
+  if (OPEN) panel.append(altSection(30));
   // Explorer scan
   const xs = S.xgaps[S.side];
   const xsec = h('section', { class: 'sec' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('h2', { style: 'margin:0' }, 'Common replies you have not covered'),
@@ -727,6 +810,15 @@ function drillMove(san) {
   d.note = { cls: 'miss', text: d.wrong >= 2 ? `Still not it. Your prep plays ${want}.` : 'That is legal, but it is not your prep. Think about what you decided here.' };
   render();
 }
+// The author's comments from the PGN: on the last two moves played, and in a walkthrough on the move you are about to play.
+function drillAuthor(d) {
+  const items = []; const c = new Chess(); const fens = [c.fen()];
+  for (let i = 0; i < d.ply; i++) { c.move(d.line[i]); fens.push(c.fen()); }
+  for (let i = Math.max(1, d.ply - 1); i <= d.ply; i++) { const t = authorAt(S.side, fens[i]); if (t) items.push([`After ${d.line[i - 1]}`, t]); }
+  if (d.learn && !d.finished && d.ply < d.line.length && d.game.turn() === S.side) { const cc = new Chess(d.game.fen()); if (cc.move(d.line[d.ply])) { const t = authorAt(S.side, cc.fen()); if (t) items.push([`About ${d.line[d.ply]}`, t]); } }
+  if (!items.length) return null;
+  return h('section', { class: 'author' }, h('p', { class: 'au-h' }, 'The author says'), items.map(([l, t]) => h('p', { class: 'au-t' }, h('b', {}, l + ': '), t)));
+}
 const drillNote = d => { const n = noteAt(S.side, d.game.fen()); return n ? { cls: 'tip', text: n } : null; };
 function showMove() {
   const d = S.drill; const m = new Chess(d.game.fen()).move(d.line[d.ply]); if (!m) return;
@@ -751,7 +843,7 @@ function renderDrill(panel, bar) {
   if (S.drillMode === 'loose') return renderLoose(panel, bar);
   const d = S.drill; const sn = sideName(S.side);
   if (!d) {
-    const branch = S.path.length ? allLines(S.rep[S.side], S.path) : [];
+    const branch = S.path.length ? trainLines(S.side, S.path) : [];
     const fresh = D.due.filter(l => !S.cards[lineId(l)]), rev = D.due.filter(l => S.cards[lineId(l)]);
     panel.append(h('section', { class: 'sec' },
       h('h3', {}, D.due.length ? [rev.length ? `${rev.length} to review` : '', rev.length && fresh.length ? ', ' : '', fresh.length ? `${fresh.length} new to learn` : ''].join('') : (D.lines.length ? 'Nothing due right now' : 'No lines yet')),
@@ -790,8 +882,12 @@ function renderDrill(panel, bar) {
   panel.append(h('section', { class: 'sec' },
     h('div', { class: 'row', style: 'justify-content:space-between' }, h('h2', { style: 'margin:0' }, `Line ${d.i + 1} of ${d.queue.length}`), h('span', { class: 'tag ' + (d.learn ? 'warn' : 'ok') }, d.learn ? 'Learn: walkthrough' : S.cards[lineId(d.line)] ? 'Review' : 'From memory')),
     lineLabel(S.side, d.line) ? h('p', { class: 'note' }, lineLabel(S.side, d.line)) : null,
+    (() => { if (d.finished || !mine) return null; const k = posKey(d.game.fen()); const list = S.rep[S.side].get(k) || [];
+      if (list.length < 2 || S.alt[S.side][k]) return null;
+      return h('div', { class: 'altbox' }, h('p', { class: 'note', style: 'margin:0;color:var(--bone)' }, `You have ${list.length} moves saved here: ${list.join(' and ')}. ${list[0]} is the main line from your file, and this line plays ${d.line[d.ply]}. Train only one, or all of them?`), altChoiceRow(S.side, k, list)); })(),
     h('p', { class: 'who ' + (mine && !d.finished ? 'mine' : 'theirs') }, d.finished ? 'Line complete.' : mine ? (d.learn ? `${sn} to play. Play the move the arrow shows.` : `${sn} to play. Find your prep move.`) : 'Your opponent is thinking…'),
     h('p', { class: 'lnote ' + (d.note ? d.note.cls : '') }, d.note ? d.note.text : ''),
+    drillAuthor(d),
     d.finished && noteAt(S.side, d.game.fen()) ? h('p', { class: 'lnote tip' }, noteAt(S.side, d.game.fen())) : null,
     h('div', { class: 'row' },
       d.finished && OPEN ? h('button', { class: 'btn quiet', onclick: () => extendFrom(d.line) }, 'Keep building from here') : null,
@@ -1169,7 +1265,7 @@ function ring(p) {
 function sideCard(sd) {
   const sn = sideName(sd); const rep = S.rep[sd];
   let moves = 0; for (const l of rep.values()) moves += l.length;
-  const lines = allLines(rep); const now = Date.now();
+  const lines = trainLines(sd); const now = Date.now();
   let nNew = 0, nDue = 0; for (const l of lines) { const c = S.cards[hashStr(sd + ':' + l.join(' '))]; if (!c) nNew++; else if (c.due <= now) nDue++; }
   const card = h('section', { class: 'hcard side-' + sd });
   card.append(h('header', { class: 'hhead' },
