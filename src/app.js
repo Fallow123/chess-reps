@@ -163,7 +163,7 @@ function refresh() {
 
 // ---------- Board ----------
 // Piece style: a lichess set (src/pieces.js), or 'original' for the app's own drawn pieces. Device setting.
-const PIECE_STYLES = [['cburnett', 'Classic'], ['merida', 'Merida'], ['chessnut', 'Chessnut'], ['celtic', 'Celtic'], ['fantasy', 'Fantasy'], ['original', 'Original']];
+const PIECE_STYLES = [['cburnett', 'Classic'], ['merida', 'Merida'], ['chessnut', 'Chessnut'], ['celtic', 'Celtic'], ['fantasy', 'Fantasy'], ['totoy', 'Minimal'], ['original', 'Original']];
 const pieceStyle = () => { const v = LS.get('pieces'); return v === 'original' || (typeof PIECE_SETS !== 'undefined' && PIECE_SETS[v]) ? v : 'cburnett'; };
 function pieceEl(p, st = pieceStyle()) {
   const d = document.createElement('div');
