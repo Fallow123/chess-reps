@@ -549,7 +549,7 @@ function altSection(limit) {
     if (M.alts.length > limit) sec.append(h('p', { class: 'note' }, `Showing the first ${limit} by move number.`));
   }
   sec.append(h('h2', { style: 'margin-top:22px' }, 'Same position, different move order'),
-    h('p', { class: 'ask' }, M.trans.length ? `${M.trans.length} position${M.trans.length === 1 ? ' is' : 's are'} reached by more than one move order. Pawnstorm treats them as one position, so what you save after it counts for every move order. Practice drills what follows once, and the other move order only up to where it joins.` : 'No transpositions: each position in your prep is reached one way.'));
+    h('p', { class: 'ask' }, M.trans.length ? `${M.trans.length} position${M.trans.length === 1 ? ' is' : 's are'} reached by more than one move order. ChessKeeper treats them as one position, so what you save after it counts for every move order. Practice drills what follows once, and the other move order only up to where it joins.` : 'No transpositions: each position in your prep is reached one way.'));
   if (M.trans.length) {
     const box = h('div', { class: 'gaps' });
     for (const t of M.trans.slice(0, limit)) box.append(h('div', { class: 'gapi' },
@@ -598,7 +598,7 @@ function renderGaps(panel, bar) {
       S.batch = true; render(); const side = S.side;
       const r = await checkRepertoire(side, (i, n) => { const p = $('#rw-check'); if (p) p.textContent = `Checking position ${i} of ${n}…`; });
       S.batch = false; if (r) { S.checks[side] = r; toast(r.length ? `${r.length} questionable move${r.length > 1 ? 's' : ''} found` : 'Every move in your prep holds up'); } render(); } }, ck ? 'Check again' : 'Check my moves') : null));
-  csec.append(h('p', { class: 'ask', id: 'rw-check' }, engineOk() ? 'Stockfish looks at every move you chose and flags the ones that give away more than half a pawn.' : 'Needs the engine, which runs on the hosted version of Pawnstorm.'));
+  csec.append(h('p', { class: 'ask', id: 'rw-check' }, engineOk() ? 'Stockfish looks at every move you chose and flags the ones that give away more than half a pawn.' : 'Needs the engine, which runs on the hosted version of ChessKeeper.'));
   if (ck && ck.length) {
     const cl = h('div', { class: 'gaps' });
     for (const m of ck) cl.append(h('div', { class: 'gapi ' + (m.loss >= 150 ? 't-opp' : 't-dev') },
@@ -652,7 +652,7 @@ function renderGames(panel, bar) {
   if (S.review) return renderReview(panel, bar);
   const accts = [S.settings.lichessUser && ['lichess', S.settings.lichessUser], S.username && ['chesscom', S.username]].filter(Boolean);
   const top = h('section', { class: 'sec' });
-  if (!accts.length) top.append(h('h3', {}, 'Link your accounts'), h('p', { class: 'ask' }, 'Link lichess and chess.com in Settings and your games come in by themselves, with new ones added each time you open Pawnstorm.'),
+  if (!accts.length) top.append(h('h3', {}, 'Link your accounts'), h('p', { class: 'ask' }, 'Link lichess and chess.com in Settings and your games come in by themselves, with new ones added each time you open ChessKeeper.'),
     h('button', { class: 'btn', onclick: () => { S.tab = 'settings'; render(); } }, 'Open Settings'));
   else {
     const rows = h('div', { class: 'accts' });
@@ -767,11 +767,11 @@ function renderSettings() {
       field('Your name in the file', who), h('div', { style: 'margin:10px 0 8px' }, file), ta,
       h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn', onclick: () => ta.value.trim() ? importText(ta.value, who.value.trim()) : toast('Choose a .pgn file or paste PGN first') }, 'Import'))),
     h('div', { style: 'margin-top:14px' }, rm)));
-  if (OPEN) box.append(h('section', { class: 'sec' }, h('h2', {}, 'Classic Pawnstorm'),
+  if (OPEN) box.append(h('section', { class: 'sec' }, h('h2', {}, 'Classic ChessKeeper'),
     h('p', { class: 'ask' }, 'The older full app, with the daily plan, your story, game review and the endgame course, is still there. It reads the same saved data, so your repertoire shows in both.'),
-    h('div', { class: 'row' }, h('a', { class: 'btn quiet', href: 'classic/' }, 'Open classic Pawnstorm'))));
+    h('div', { class: 'row' }, h('a', { class: 'btn quiet', href: 'classic/' }, 'Open classic ChessKeeper'))));
   else box.append(h('section', { class: 'sec' }, h('h2', {}, 'Openings app'),
-    h('p', { class: 'ask' }, 'The simpler openings-only Pawnstorm: repertoire, practice and gaps.'),
+    h('p', { class: 'ask' }, 'The simpler openings-only ChessKeeper: repertoire, practice and gaps.'),
     h('div', { class: 'row' }, h('a', { class: 'btn quiet', href: '../' }, 'Open the openings app'))));
 }
 
@@ -1140,7 +1140,7 @@ function taskResult(t, rec) {
   return null;
 }
 const checkable = rec => rec.plan.tasks.some(t => ['play', 'blitz', 'rush', 'puzzles'].includes(t.id) && !isDone(rec, t));
-const LI_TOKEN_URL = 'https://lichess.org/account/oauth/token/create?scopes[]=puzzle:read&description=Pawnstorm';
+const LI_TOKEN_URL = 'https://lichess.org/account/oauth/token/create?scopes[]=puzzle:read&description=ChessKeeper';
 async function checkChessCom(quiet) {
   if (!(S.username || S.settings.lichessUser) || S.syncing) return;
   S.syncing = true; if (S.tab === 'today') renderToday();
@@ -1166,7 +1166,7 @@ async function runDayReview(rec) {
 function reviewCard(rec, allDone) {
   const R = rec.review;
   if (!R) return h('section', { class: 'review' }, h('h3', {}, 'Your day in review'),
-    h('p', { class: 'ask' }, allDone ? 'Everything is done. The engine is going through your lost games now.' : 'When every task is ticked, Pawnstorm reviews your day: what went well, why any game was lost, which puzzle themes you missed, and what tomorrow should train.'),
+    h('p', { class: 'ask' }, allDone ? 'Everything is done. The engine is going through your lost games now.' : 'When every task is ticked, ChessKeeper reviews your day: what went well, why any game was lost, which puzzle themes you missed, and what tomorrow should train.'),
     S.reviewing ? h('p', { class: 'note', id: 'rw-revprog' }, S.reviewing) : h('button', { class: 'btn quiet tiny', onclick: () => runDayReview(rec) }, allDone ? 'Review my day' : 'Review my day so far'));
   return h('section', { class: 'review' }, h('h3', {}, 'Your day in review'),
     R.good.length ? [h('h2', { class: 'good' }, 'Went well'), h('ul', {}, R.good.map(x => h('li', {}, x)))] : null,
@@ -1200,7 +1200,7 @@ function historySection() {
       h('ul', { class: 'histtasks' }, r.plan.tasks.map(t => { const done = isDone(r, t); const auto = done && !(r.done && r.done[t.id]);
         return h('li', {}, h('button', { class: 'tick', 'aria-pressed': String(done), disabled: auto, title: auto ? 'Ticked automatically' : '',
           onclick: e => { e.stopPropagation(); r.done = r.done || {}; if (r.done[t.id]) delete r.done[t.id]; else r.done[t.id] = true; savePlan(k); renderToday(); } }, done ? '✓' : ''), h('span', {}, t.title || t.id)); })),
-      h('p', { class: 'note' }, 'Tick anything you did that day that Pawnstorm could not see. A day counts toward your streak at 60%.'))));
+      h('p', { class: 'note' }, 'Tick anything you did that day that ChessKeeper could not see. A day counts toward your streak at 60%.'))));
   }
   const sum = f => rows.reduce((a, o) => a + (f(o) || 0), 0);
   const tp = sum(o => o.x.puzzles), tw = sum(o => o.x.won), ts = sum(o => o.x.stormRuns || (o.x.storm ? 1 : 0)), tg = rows.flatMap(o => o.gs), td = sum(o => o.dr);
@@ -1386,7 +1386,7 @@ function renderHome() {
   const sec = h('section', { class: 'sec hgames' }, h('h2', {}, 'From your games'));
   const linked = S.username || S.settings.lichessUser;
   if (!S.games.length) {
-    sec.append(h('p', { class: 'ask' }, linked ? 'Your games are syncing. Mistakes against your repertoire show here.' : 'Link your lichess or chess.com account and Pawnstorm shows where your games left your prep.'),
+    sec.append(h('p', { class: 'ask' }, linked ? 'Your games are syncing. Mistakes against your repertoire show here.' : 'Link your lichess or chess.com account and ChessKeeper shows where your games left your prep.'),
       linked ? null : h('div', { class: 'row' }, h('button', { class: 'btn quiet', onclick: () => { S.tab = 'settings'; render(); } }, 'Link an account')));
   } else {
     const items = gameMistakes('w').concat(gameMistakes('b')).sort((a, b) => b.g.games.length - a.g.games.length).slice(0, 6);

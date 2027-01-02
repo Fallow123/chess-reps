@@ -84,7 +84,7 @@ function logThreat(ok) {
 async function startThreats(n) {
   const all = gamePositions();
   if (all.length < 20) return toast('Import more of your games first. Threat check uses positions from them.');
-  if (!engineReady()) return toast('Threat check needs the engine, which runs on the hosted version of Pawnstorm.');
+  if (!engineReady()) return toast('Threat check needs the engine, which runs on the hosted version of ChessKeeper.');
   const k = n || 8; const seen = thSeen();
   const d = S.th = { queue: [], i: 0, done: false, right: 0, want: k, finding: true, loading: true };
   const shuffled = all.slice().sort(() => Math.random() - 0.5);

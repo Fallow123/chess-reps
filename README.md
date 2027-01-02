@@ -1,4 +1,4 @@
-# Pawnstorm
+# ChessKeeper
 
 A personal chess training app that runs entirely in the browser.
 
@@ -9,7 +9,7 @@ The main app is openings only:
 - **Practice**: new lines start with a walkthrough (each of your moves is shown and you play it), then you play the line from memory; after that they come back on a spaced-repetition schedule.
 - **Gaps**: replies you have not prepared for, from your own games and from what players at your rating play on lichess, plus an engine check of your own moves.
 
-**Classic Pawnstorm** at `classic/` keeps the older full app: the daily plan, your story, game review and the endgame course. Both read the same saved data in the browser.
+**Classic ChessKeeper** at `classic/` keeps the older full app: the daily plan, your story, game review and the endgame course. Both read the same saved data in the browser.
 
 Your data stays in your browser (use Download a backup on the Games tab). Nothing about you is stored in this repository.
 
