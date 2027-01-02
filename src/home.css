@@ -77,3 +77,6 @@
 .mvname { display: block; color: var(--bone); font-weight: 600; }
 .gapname { margin: 4px 0 2px; }
 .hprac.hgrown { background: rgba(94,160,255,.10); box-shadow: inset 0 0 0 1px rgba(94,160,255,.5); }
+.learnbar.anbar { background: rgba(94,160,255,.10); box-shadow: inset 0 0 0 1px rgba(94,160,255,.5); }
+.learnbar.anbar b { color: #9cc3ff; }
+.boardbar a.btn { text-decoration: none; }

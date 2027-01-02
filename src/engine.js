@@ -62,7 +62,7 @@ function pvLine(fen, sans) {
 // Live analysis of whatever is on the Build board.
 let liveFen = null;
 function liveEval() {
-  const on = S.settings.engine !== false && (S.tab === 'build' || S.tab === 'gaps') && !S.batch;
+  const on = (S.analysis || S.settings.engine !== false) && (S.tab === 'build' || S.tab === 'gaps') && !S.batch;
   const bar = $('#rw-evalbar'); if (bar) bar.hidden = !on || !engineOk();
   if (!on || !engineOk()) return;
   const fen = S.game.fen(); if (fen === liveFen && Eng.job && Eng.job.fen === fen) return;
