@@ -23,4 +23,4 @@ Your data stays in your browser (use Download a backup on the Games tab). Nothin
 
 ## Piece sets
 
-The board pieces come from [lichess](https://github.com/lichess-org/lila/tree/master/public/piece) and keep their own licenses: **Classic** (cburnett) by Colin M.L. Burnett, GPLv2+; **Merida** by Armando Hernandez Marroquin, GPLv2+; **Chessnut** by Alexis Luengas, Apache 2.0; **Celtic** and **Fantasy** by Maurizio Monge, MIT. `tools/make-pieces.py` builds `src/pieces.js` from the SVG files.
+The board pieces come from [lichess](https://github.com/lichess-org/lila/tree/master/public/piece) and keep their own licenses: **Classic** (cburnett) by Colin M.L. Burnett, GPLv2+; **Merida** by Armando Hernandez Marroquin, GPLv2+; **Chessnut** by Alexis Luengas, Apache 2.0; **Celtic** and **Fantasy** by Maurizio Monge, MIT; **Minimal** (totoy) by Kosal Sen, CC BY 4.0. `tools/make-pieces.py` builds `src/pieces.js` from the SVG files.
