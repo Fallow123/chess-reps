@@ -76,3 +76,4 @@
 .opname .eco { margin-left: 10px; color: var(--dim); font-weight: 500; font-size: calc(13px * var(--fs, 1)); }
 .mvname { display: block; color: var(--bone); font-weight: 600; }
 .gapname { margin: 4px 0 2px; }
+.hprac.hgrown { background: rgba(94,160,255,.10); box-shadow: inset 0 0 0 1px rgba(94,160,255,.5); }

@@ -1357,7 +1357,8 @@ function sideCard(sd) {
   const sn = sideName(sd); const rep = S.rep[sd];
   let moves = 0; for (const l of rep.values()) moves += l.length;
   const lines = trainLines(sd); const now = Date.now();
-  let nNew = 0, nDue = 0; for (const l of lines) { const c = S.cards[hashStr(sd + ':' + l.join(' '))]; if (!c || c.grow != null) nNew++; else if (c.due <= now) nDue++; }
+  let nNew = 0, nDue = 0; const grown = []; for (const l of lines) { const c = S.cards[hashStr(sd + ':' + l.join(' '))]; if (!c) nNew++; else if (c.grow != null) grown.push(l); else if (c.due <= now) nDue++; }
+  const nGrown = grown.length;
   const card = h('section', { class: 'hcard side-' + sd });
   card.append(h('header', { class: 'hhead' },
     h('span', { class: 'hking', 'aria-hidden': 'true' }, sd === 'w' ? '♔' : '♚'),
@@ -1379,6 +1380,11 @@ function sideCard(sd) {
       h('button', { class: 'btn quiet tiny', disabled: !!S.scanning, onclick: () => runScan(sd) }, scanning ? 'Checking…' : cov == null ? 'Check coverage' : 'Check again'))));
   colB.append(learnedBar(learnedOf(sd, lines), 'lines learned'));
   // Practice
+  // Lines you had learned that a new import made longer: kept apart from brand new lines.
+  if (nGrown) colB.append(h('div', { class: 'hprac hgrown' },
+    h('div', { class: 'grow' }, h('b', { class: 'hbig' }, `${nGrown} line${nGrown === 1 ? '' : 's'} you know ${nGrown === 1 ? 'has' : 'have'} new moves`),
+      h('p', { class: 'note' }, 'Still learned. The walkthrough skips what you know and shows only the new moves.')),
+    h('button', { class: 'btn', onclick: () => { goSide(sd, 'drill'); startDrill(grown); } }, 'Learn new moves')));
   const todo = nNew + nDue;
   colB.append(h('div', { class: 'hprac' + (todo ? ' due' : '') },
     h('div', { class: 'grow' }, h('b', { class: 'hbig' }, todo ? `${todo} line${todo === 1 ? '' : 's'} to practice` : 'All practiced'),
