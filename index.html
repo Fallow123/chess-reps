@@ -2888,12 +2888,23 @@ function mySite() {
   return recent(other) > recent(want) ? other : want;
 }
 function myGames() { return S.games.slice().sort((a, b) => gameTime(a) - gameTime(b)).slice(-SAMPLE); }
+// A learned line that a new import makes longer keeps its progress: it takes over the card of the old, shorter line,
+// comes up now, and its walkthrough starts where the new moves begin (grow = how many moves were already learned).
+function inheritCards(sd, lines) {
+  let n = 0; const now = Date.now();
+  for (const l of lines) {
+    const id = hashStr(sd + ':' + l.join(' ')); if (S.cards[id]) continue;
+    for (let k = l.length - 1; k > 0; k--) { const old = S.cards[hashStr(sd + ':' + l.slice(0, k).join(' '))]; if (old) { S.cards[id] = { iv: 0, n: old.n || 0, miss: old.miss || 0, due: now, last: old.last, grow: k }; n++; break; } }
+  }
+  return n;
+}
 function refresh() {
   const rep = S.rep[S.side];
   D.idx = gameIndex(S.games, S.side);
   D.gaps = analyzeGaps(rep, S.games, S.side, depthTarget());
   D.ends = openEnds(rep, S.side);
   D.lines = trainLines(S.side);
+  const other = S.side === 'w' ? 'b' : 'w'; if (inheritCards(S.side, D.lines) + inheritCards(other, trainLines(other))) save('cards');
   D.map = repMap(S.side);
   const now = Date.now();
   D.due = D.lines.filter(l => { const c = S.cards[lineId(l)]; return !c || c.due <= now; });
@@ -3118,12 +3129,13 @@ function renderBuild(panel, bar) {
     h('div', { class: 'row', style: 'gap:8px;flex-wrap:nowrap' },
       S.path.join(' ') !== FD.line.join(' ') ? h('button', { class: 'btn quiet tiny', onclick: nav(FD.line) }, 'Line end') : null,
       h('button', { class: 'btn tiny', onclick: backToDrill }, 'Back to practice'))));
-  const fresh = FD ? [] : D.lines.filter(l => !S.cards[lineId(l)]);
+  const toLearn = l => { const c = S.cards[lineId(l)]; return !c || c.grow != null; };
+  const fresh = FD ? [] : D.lines.filter(toLearn);
   if (!FD && D.lines.length) {
     const all = learnedOf(S.side, D.lines);
     const branch = S.path.length ? trainLines(S.side, S.path) : [];
     const bst = branch.length && branch.length < D.lines.length ? learnedOf(S.side, branch) : null;
-    const bFresh = bst ? branch.filter(l => !S.cards[lineId(l)]) : [];
+    const bFresh = bst ? branch.filter(toLearn) : [];
     panel.append(h('section', { class: 'learnbox' },
       learnedBar(all, `${sideName(S.side)} lines learned`),
       bst ? learnedBar(bst, 'learned after this move') : null,
@@ -3241,7 +3253,7 @@ function pgnImportBtn(label = 'Import PGN file') {
   return h('span', {}, inp, h('button', { class: 'btn tiny', title: `Add every move in a .pgn file, side variations included, to your ${sideName(S.side)} repertoire`, onclick: () => inp.click() }, label));
 }
 function bulkAdd(text) {
-  const rep = S.rep[S.side]; let added = 0, lines = 0, vars = 0, cmts = 0; const before = new Set(D.lines.map(l => l.join(' ')));
+  const rep = S.rep[S.side]; let added = 0, lines = 0, vars = 0, cmts = 0; const before = new Set(D.lines.map(l => l.join(' '))); const learnedBefore = learnedOf(S.side, D.lines).n;
   const rows = /\[\w+ "/.test(text) ? splitPgn(text) : /[(]/.test(text) ? [text] : text.split(/\n+/);
   for (const row of rows) {
     const r = pgnEdges(row); if (!r.edges.length) continue; lines++; vars += r.vars;
@@ -3252,8 +3264,10 @@ function bulkAdd(text) {
   save('rep-' + S.side); refresh();
   const msg = `Read ${lines} line${lines === 1 ? '' : 's'}${vars ? ` with ${vars} variation${vars === 1 ? '' : 's'}` : ''}, added ${added} new move${added === 1 ? '' : 's'}${cmts ? ` and ${cmts} author comment${cmts === 1 ? '' : 's'}` : ''}`;
   // Like a course: the new lines are walked through move by move straight away, then drilled from memory.
-  const fresh = D.lines.filter(l => !before.has(l.join(' ')) && !S.cards[lineId(l)]);
-  if (OPEN && fresh.length) { S.tab = 'drill'; S.drill = null; goTo([]); render(); window.scrollTo(0, 0); startDrill(fresh); toast(msg + `. Walking you through ${fresh.length === 1 ? 'it' : 'the ' + fresh.length + ' new lines'} now.`); return; }
+  const fresh = D.lines.filter(l => !before.has(l.join(' ')) && (!S.cards[lineId(l)] || S.cards[lineId(l)].grow != null));
+  const nNew = fresh.filter(l => !S.cards[lineId(l)]).length, nGrown = fresh.length - nNew;
+  const sum = `. ${nNew} new line${nNew === 1 ? '' : 's'}` + (nGrown ? `, ${nGrown} learned line${nGrown === 1 ? '' : 's'} now go further` : '') + (learnedBefore ? `. Your ${learnedBefore} learned line${learnedBefore === 1 ? ' is' : 's are'} kept` : '');
+  if (OPEN && fresh.length) { S.tab = 'drill'; S.drill = null; goTo([]); render(); window.scrollTo(0, 0); startDrill(fresh); toast(msg + sum + '. Walking you through the new moves now.'); return; }
   render(); toast(msg);
 }
 
@@ -3597,8 +3611,15 @@ function loadLine() {
   const d = S.drill; const line = d.queue[d.i];
   if (!line) { d.done = true; render(); return; }
   // A line you have never practiced is walked through first: each of your moves is shown, you play it, then you play the whole line from memory.
-  const learn = !d.recall && !S.cards[lineId(line)];
-  Object.assign(d, { line, ply: 0, game: new Chess(), wrong: 0, mistakes: 0, sheet: [], note: null, busy: false, finished: false, learn, known: learn ? knownMoves() : null });
+  const card = S.cards[lineId(line)];
+  let learn = !d.recall && (!card || card.grow != null);
+  Object.assign(d, { line, ply: 0, game: new Chess(), wrong: 0, mistakes: 0, sheet: [], note: null, busy: false, finished: false, learn, known: learn ? knownMoves() : null, skipped: 0 });
+  // The walkthrough skips the moves you already know from your learned lines and starts at the first new one.
+  if (learn) {
+    let k = 0; const c = new Chess(); while (k < line.length && (d.known.has(posKey(c.fen()) + '|' + line[k]) || (card && k < card.grow))) { if (!c.move(line[k])) break; k++; }
+    if (k >= line.length) { d.learn = false; }
+    else if (k > 0) { for (let i = 0; i < k; i++) { d.game.move(line[i]); d.sheet.push({ san: line[i], ann: null }); } d.ply = k; d.skipped = k; }
+  }
   d.recall = false;
   S.hint = null; S.sel = null; learnHint(d); render(); autoReply();
 }
@@ -3614,7 +3635,8 @@ function learnHint(d) {
   const known = d.known && d.known.has(posKey(d.game.fen()) + '|' + want);
   const m = new Chess(d.game.fen()).move(want); S.hint = m ? { from: m.from, to: m.to, arrow: true } : null;
   const c = new Chess(d.game.fen()); c.move(want); const after = noteAt(S.side, c.fen());
-  d.note = { cls: 'tip', text: (known ? `Play ${want}, as in your other lines.` : `Play ${want}.`) + (after ? ' ' + after : n ? ' ' + n : '') };
+  const skip = d.skipped && d.ply - d.skipped <= 1 ? `You know the first ${Math.ceil(d.skipped / 2)} move${d.skipped > 2 ? 's' : ''} of this line already, so it starts at the new part. ` : '';
+  d.note = { cls: 'tip', text: skip + (known ? `Play ${want}, as in your other lines.` : `Play ${want}.`) + (after ? ' ' + after : n ? ' ' + n : '') };
 }
 function autoReply() {
   const d = S.drill;
@@ -3660,7 +3682,7 @@ function showMove() {
 function finishLine() {
   const d = S.drill; if (d.finished) return; d.finished = true;
   if (d.learn) { S.hint = null; d.note = { cls: 'payoff', text: 'Walkthrough done. Now play the same line from memory to lock it in.' }; render(); return; }
-  const id = lineId(d.line); S.cards[id] = schedule(S.cards[id], d.mistakes, Date.now()); save('cards');
+  const id = lineId(d.line); S.cards[id] = schedule(S.cards[id], d.mistakes, Date.now()); delete S.cards[id].grow; save('cards');
   d.tally[d.mistakes ? 'missed' : 'clean']++; d.results.push({ label: lineText(d.line), good: !d.mistakes });
   const iv = S.cards[id].iv;
   d.note = d.mistakes ? { cls: 'bad', text: `Line done, with ${d.mistakes} slip${d.mistakes > 1 ? 's' : ''}. It comes back in 10 minutes.` }
@@ -3676,13 +3698,15 @@ function renderDrill(panel, bar) {
   const d = S.drill; const sn = sideName(S.side);
   if (!d) {
     const branch = S.path.length ? trainLines(S.side, S.path) : [];
-    const fresh = D.due.filter(l => !S.cards[lineId(l)]), rev = D.due.filter(l => S.cards[lineId(l)]);
+    const fresh = D.due.filter(l => !S.cards[lineId(l)] || S.cards[lineId(l)].grow != null), rev = D.due.filter(l => S.cards[lineId(l)] && S.cards[lineId(l)].grow == null);
+    const grown = fresh.filter(l => S.cards[lineId(l)]).length;
     panel.append(h('section', { class: 'sec' },
-      h('h3', {}, D.due.length ? [rev.length ? `${rev.length} to review` : '', rev.length && fresh.length ? ', ' : '', fresh.length ? `${fresh.length} new to learn` : ''].join('') : (D.lines.length ? 'Nothing due right now' : 'No lines yet')),
+      h('h3', {}, D.due.length ? [rev.length ? `${rev.length} to review` : '', rev.length && fresh.length ? ', ' : '', fresh.length ? `${fresh.length} to learn` : ''].join('') : (D.lines.length ? 'Nothing due right now' : 'No lines yet')),
+      grown ? h('p', { class: 'ask' }, `${grown} of these ${grown === 1 ? 'is a line' : 'are lines'} you had learned that now go${grown === 1 ? 'es' : ''} further. ${grown === 1 ? 'It stays' : 'They stay'} learned; the walkthrough skips the moves you know and shows only the new ones.`) : null,
       D.lines.length ? learnedBar(learnedOf(S.side, D.lines), `${sn} lines learned`) : null,
       h('p', { class: 'ask' }, `New lines start with a walkthrough: the board shows each of your moves and you play it, then you play the line again from memory. After that the board plays your opponents’ moves and you play your ${sn} prep from memory. Clean lines come back later each time; a slip brings the line back in 10 minutes.`),
       h('div', { class: 'row' },
-        fresh.length ? h('button', { class: 'btn', onclick: () => startDrill(fresh) }, `Learn ${fresh.length} new`) : null,
+        fresh.length ? h('button', { class: 'btn', onclick: () => startDrill(fresh) }, grown === fresh.length ? `Learn the new moves in ${fresh.length}` : `Learn ${fresh.length} new`) : null,
         h('button', { class: 'btn' + (fresh.length ? ' quiet' : ''), onclick: () => startDrill(rev.length ? rev : D.due), disabled: !D.due.length }, rev.length ? `Review ${rev.length} due` : 'Practice due lines'),
         h('button', { class: 'btn quiet', onclick: () => startDrill(D.lines), disabled: !D.lines.length }, `All ${D.lines.length}`),
         branch.length ? h('button', { class: 'btn quiet', onclick: () => startDrill(branch) }, `Only after ${lineText(S.path)}`) : null)));
@@ -3691,7 +3715,7 @@ function renderDrill(panel, bar) {
       const c = S.cards[lineId(l)];
       ul.append(h('li', { class: 'item' },
         h('button', { class: 'go', onclick: () => startDrill([l]) }, lineLabel(S.side, l) ? h('span', { class: 'san', style: 'font-size: calc(15px * var(--fs, 1))' }, lineLabel(S.side, l)) : null, h('span', { class: 'meta', style: 'color:var(--bone);font-size: calc(15px * var(--fs, 1))' }, lineText(l))),
-        h('span', { class: 'tag ' + (!c ? 'dim' : c.due <= now ? 'warn' : 'ok') }, !c ? 'new' : c.due <= now ? 'due' : 'in ' + Math.max(1, Math.round((c.due - now) / 864e5)) + 'd')));
+        h('span', { class: 'tag ' + (!c ? 'dim' : c.due <= now ? 'warn' : 'ok') }, !c ? 'new' : c.grow != null ? 'new moves' : c.due <= now ? 'due' : 'in ' + Math.max(1, Math.round((c.due - now) / 864e5)) + 'd')));
     }
     if (!D.lines.length) ul.append(h('li', { class: 'empty' }, `Your ${sn} repertoire is empty. Add moves in Build.`));
     panel.append(h('section', { class: 'sec' }, h('h2', {}, 'Your lines'), ul));
@@ -4099,7 +4123,7 @@ function sideCard(sd) {
   const sn = sideName(sd); const rep = S.rep[sd];
   let moves = 0; for (const l of rep.values()) moves += l.length;
   const lines = trainLines(sd); const now = Date.now();
-  let nNew = 0, nDue = 0; for (const l of lines) { const c = S.cards[hashStr(sd + ':' + l.join(' '))]; if (!c) nNew++; else if (c.due <= now) nDue++; }
+  let nNew = 0, nDue = 0; for (const l of lines) { const c = S.cards[hashStr(sd + ':' + l.join(' '))]; if (!c || c.grow != null) nNew++; else if (c.due <= now) nDue++; }
   const card = h('section', { class: 'hcard side-' + sd });
   card.append(h('header', { class: 'hhead' },
     h('span', { class: 'hking', 'aria-hidden': 'true' }, sd === 'w' ? '♔' : '♚'),
