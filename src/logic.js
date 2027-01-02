@@ -239,9 +239,9 @@ function seedFromGames(games, side, depth = 12, minN = 2, maxReplies = 4) {
 }
 
 // Spaced repetition: a clean line comes back 1, 2.5, 6, 16... days later; a miss in 10 minutes.
-function schedule(card, mistakes, now) {
+function schedule(card, mistakes, now, first = 1) {
   const DAY = 864e5; const c = Object.assign({ iv: 0, n: 0, miss: 0 }, card);
-  if (mistakes === 0) { c.iv = c.iv ? Math.min(c.iv * 2.5, 120) : 1; c.n++; c.due = now + c.iv * DAY; }
+  if (mistakes === 0) { c.iv = c.iv ? Math.min(c.iv * 2.5, 120) : first; c.n++; c.due = now + c.iv * DAY; }
   else { c.iv = 0; c.miss++; c.due = now + 10 * 60e3; }
   c.last = now; return c;
 }
