@@ -760,7 +760,7 @@ function renderSettings() {
   const changed = () => { save('settings'); ensurePlan(true); render(); };
   const soundRow = () => setRow('Move sound', [[true, 'On'], [false, 'Off']], soundOn(), v => { LS.set('sound', v); if (v) sfx({ san: 'e4' }); renderSettings(); });
   if (OPEN) box.append(h('section', { class: 'sec setsec' }, h('h2', {}, 'Board'),
-    soundRow(),
+    soundRow(), firstGapRow(),
     setRow('Engine', [[true, 'On'], [false, 'Off']], S.settings.engine !== false, v => { S.settings.engine = v; save('settings'); render(); })));
   else box.append(h('section', { class: 'sec setsec' }, h('h2', {}, 'Daily plan'),
     setRow('Usual time', [[20, '20 min'], [40, '40 min'], [60, '1 hour'], [90, '90 min'], [120, '2 hours'], [180, '3 hours']], S.settings.mins, v => { S.settings.mins = v; changed(); }),
@@ -918,14 +918,34 @@ function showMove() {
   S.hint = { from: m.from, to: m.to, arrow: true }; if (!d.wrong) d.mistakes++; d.wrong = Math.max(d.wrong, 2);
   d.note = { cls: 'miss', text: `Play ${d.line[d.ply]}.` }; render();
 }
+// How soon a line you have just learned comes back: 6 hours, 12 hours or 1 day (in days). Later reviews grow from there.
+const firstGap = () => LS.get('first-gap') || 1;
+const gapText = days => days < 1 ? `${Math.max(1, Math.round(days * 24))} hours` : Math.round(days) === 1 ? '1 day' : Math.round(days) + ' days';
+const dueIn = ms => ms < 864e5 ? 'in ' + Math.max(1, Math.round(ms / 36e5)) + 'h' : 'in ' + Math.max(1, Math.round(ms / 864e5)) + 'd';
+// Changing it also moves the lines waiting for their first review.
+function setFirstGap(v) {
+  LS.set('first-gap', v); let n = 0;
+  for (const c of Object.values(S.cards)) if (c && c.n === 1 && c.iv > 0 && c.iv <= 1 && c.grow == null && c.last) { c.iv = v; c.due = c.last + v * 864e5; n++; }
+  if (n) save('cards'); refresh(); render();
+}
+function firstGapRow() {
+  return h('div', { class: 'setrow' }, h('span', { class: 'note' }, 'New lines come back after'),
+    h('div', { class: 'seg' }, [[0.25, '6 hours'], [0.5, '12 hours'], [1, '1 day']].map(([v, l]) => h('button', { 'aria-pressed': String(firstGap() === v), onclick: () => setFirstGap(v) }, l))));
+}
 function finishLine() {
   const d = S.drill; if (d.finished) return; d.finished = true;
   if (d.learn) { S.hint = null; d.note = { cls: 'payoff', text: 'Walkthrough done. Now play the same line from memory to lock it in.' }; render(); return; }
-  const id = lineId(d.line); S.cards[id] = schedule(S.cards[id], d.mistakes, Date.now()); delete S.cards[id].grow; save('cards');
+  const id = lineId(d.line); const now = Date.now(); const old = S.cards[id];
+  // Studying ahead: a clean run of a line that is not due yet leaves its schedule alone, so extra practice never pushes it further out. A slip still brings it back soon.
+  const early = old && old.grow == null && old.due > now && !d.mistakes;
+  if (early) S.cards[id] = Object.assign({}, old, { ahead: (old.ahead || 0) + 1 });
+  else { S.cards[id] = schedule(old, d.mistakes, now, firstGap()); delete S.cards[id].grow; }
+  save('cards');
   d.tally[d.mistakes ? 'missed' : 'clean']++; d.results.push({ label: lineText(d.line), good: !d.mistakes });
   const iv = S.cards[id].iv;
   d.note = d.mistakes ? { cls: 'bad', text: `Line done, with ${d.mistakes} slip${d.mistakes > 1 ? 's' : ''}. It comes back in 10 minutes.` }
-    : { cls: 'payoff', text: `Clean. You will see this line again in ${iv < 2 ? '1 day' : Math.round(iv) + ' days'}.` };
+    : early ? { cls: 'payoff', text: `Clean. Extra practice keeps the schedule as it was: this line still comes back in ${gapText((S.cards[id].due - now) / 864e5)}.` }
+    : { cls: 'payoff', text: `Clean. You will see this line again in ${gapText(iv)}.` };
   refresh(); render();
 }
 function renderDrill(panel, bar) {
@@ -946,15 +966,17 @@ function renderDrill(panel, bar) {
       h('p', { class: 'ask' }, `New lines start with a walkthrough: the board shows each of your moves and you play it, then you play the line again from memory. After that the board plays your opponents’ moves and you play your ${sn} prep from memory. Clean lines come back later each time; a slip brings the line back in 10 minutes.`),
       h('div', { class: 'row' },
         fresh.length ? h('button', { class: 'btn', onclick: () => startDrill(fresh) }, grown === fresh.length ? `Learn the new moves in ${fresh.length}` : `Learn ${fresh.length} new`) : null,
-        h('button', { class: 'btn' + (fresh.length ? ' quiet' : ''), onclick: () => startDrill(rev.length ? rev : D.due), disabled: !D.due.length }, rev.length ? `Review ${rev.length} due` : 'Practice due lines'),
-        h('button', { class: 'btn quiet', onclick: () => startDrill(D.lines), disabled: !D.lines.length }, `All ${D.lines.length}`),
-        branch.length ? h('button', { class: 'btn quiet', onclick: () => startDrill(branch) }, `Only after ${lineText(S.path)}`) : null)));
+        D.due.length ? h('button', { class: 'btn' + (fresh.length ? ' quiet' : ''), onclick: () => startDrill(rev.length ? rev : D.due) }, rev.length ? `Review ${rev.length} due` : 'Practice due lines') : null,
+        h('button', { class: 'btn' + (D.due.length ? ' quiet' : ''), onclick: () => startDrill(D.lines), disabled: !D.lines.length }, D.due.length ? `Study all ${D.lines.length}` : `Study ahead: all ${D.lines.length}`),
+        branch.length ? h('button', { class: 'btn quiet', onclick: () => startDrill(branch) }, `Only after ${lineText(S.path)}`) : null),
+      D.lines.length ? h('p', { class: 'note' }, 'You can study ahead any time. A clean run of a line that is not due keeps its schedule; a slip brings it back in 10 minutes.') : null,
+      D.lines.length ? firstGapRow() : null));
     const ul = h('ul', { class: 'list' }); const now = Date.now();
     for (const l of D.lines.slice(0, 40)) {
       const c = S.cards[lineId(l)];
       ul.append(h('li', { class: 'item' },
         h('button', { class: 'go', onclick: () => startDrill([l]) }, lineLabel(S.side, l) ? h('span', { class: 'san', style: 'font-size: calc(15px * var(--fs, 1))' }, lineLabel(S.side, l)) : null, h('span', { class: 'meta', style: 'color:var(--bone);font-size: calc(15px * var(--fs, 1))' }, lineText(l))),
-        h('span', { class: 'tag ' + (!c ? 'dim' : c.due <= now ? 'warn' : 'ok') }, !c ? 'new' : c.grow != null ? 'new moves' : c.due <= now ? 'due' : 'in ' + Math.max(1, Math.round((c.due - now) / 864e5)) + 'd')));
+        h('span', { class: 'tag ' + (!c ? 'dim' : c.due <= now ? 'warn' : 'ok') }, !c ? 'new' : c.grow != null ? 'new moves' : c.due <= now ? 'due' : dueIn(c.due - now))));
     }
     if (!D.lines.length) ul.append(h('li', { class: 'empty' }, `Your ${sn} repertoire is empty. Add moves in Build.`));
     panel.append(h('section', { class: 'sec' }, h('h2', {}, 'Your lines'), ul));
