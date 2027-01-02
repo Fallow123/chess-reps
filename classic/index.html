@@ -1625,6 +1625,12 @@ a.brand:hover h1 { color: var(--amber); }
 
 #rw .hprac.hgrown { background: rgba(94,160,255,.10); box-shadow: inset 0 0 0 1px rgba(94,160,255,.5); }
 
+#rw .learnbar.anbar { background: rgba(94,160,255,.10); box-shadow: inset 0 0 0 1px rgba(94,160,255,.5); }
+
+#rw .learnbar.anbar b { color: #9cc3ff; }
+
+#rw .boardbar a.btn { text-decoration: none; }
+
 
 </style>
 
@@ -3537,8 +3543,9 @@ async function load() {
     for (const d of docs) for (const g of d.list || []) if (!seen.has(g.id)) { seen.add(g.id); S.games.push(g); }
     S.store = db ? 'cloud' : 'local';
   } catch { S.store = 'error'; }
+  if (S.analysis) { S.record = false; S.tab = 'build'; goTo(S.analysis.path); }
   refresh(); ensurePlan(); render();
-  autoSync();
+  if (!S.analysis) autoSync();
 }
 
 // ---------- Derived state ----------
@@ -3792,7 +3799,11 @@ function renderBuild(panel, bar) {
     h('span', { class: 'store' }, { cloud: 'Saved to your account', local: 'Saved in this browser', loading: 'Loading…', error: 'Could not load saved data' }[S.store]));
 
   const sn = sideName(S.side);
-  panel.append(h('section', { class: 'sec recbar' + (S.record ? ' on' : '') },
+  if (S.analysis) panel.append(h('section', { class: 'learnbar anbar' },
+    h('span', { class: 'lb-text' }, h('b', {}, 'Analysis board. '), 'Try any moves and the engine follows. Nothing is saved unless you press Save line.'),
+    h('a', { class: 'btn quiet tiny', href: 'https://lichess.org/analysis/' + S.game.fen().replace(/ /g, '_'), target: '_blank', rel: 'noopener' }, 'Open on lichess ↗')));
+  if (S.analysis && engineOk()) panel.append(engineSection());
+  else panel.append(h('section', { class: 'sec recbar' + (S.record ? ' on' : '') },
     h('button', { class: 'btn' + (S.record ? '' : ' quiet'), 'aria-pressed': String(S.record), onclick: () => { S.record = !S.record; LS.set('record', S.record); if (S.record && S.path.length && S.path.some((_, i) => !inPrep(S.path, i))) saveLine(S.path); else render(); } }, S.record ? '● Recording' : 'Record as I play'),
     h('p', { class: 'note' }, S.record ? 'Saving every move you play. Back, then another move, adds a sideline.' : 'Saves every move you play, handy while following a video.')));
   const FD = S.fromDrill && S.drill && !S.drill.done ? S.fromDrill : null;
@@ -3803,7 +3814,7 @@ function renderBuild(panel, bar) {
       h('button', { class: 'btn tiny', onclick: backToDrill }, 'Back to practice'))));
   const toLearn = l => { const c = S.cards[lineId(l)]; return !c || c.grow != null; };
   const fresh = FD ? [] : D.lines.filter(toLearn);
-  if (!FD && D.lines.length) {
+  if (!FD && !S.analysis && D.lines.length) {
     const all = learnedOf(S.side, D.lines);
     const branch = S.path.length ? trainLines(S.side, S.path) : [];
     const bst = branch.length && branch.length < D.lines.length ? learnedOf(S.side, branch) : null;
@@ -3856,7 +3867,7 @@ function renderBuild(panel, bar) {
     h('button', { class: 'btn tiny', onclick: () => saveLine(S.path.concat(s)) }, 'Confirm'),
     h('button', { class: 'btn quiet tiny', onclick: () => discardDraft(k, s) }, 'Discard')));
   if (!list.length && !drafts.length) ul.append(h('li', { class: 'empty' }, mine ? 'No move saved here. Look at the suggestions below, play the one you want, then save the line.' : 'No replies saved. Save the ones you expect to meet, starting with the most common.'));
-  const afterMoves = () => { if (S.settings.engine !== false || !engineOk()) panel.append(engineSection()); if (!FD) panel.append(explorerSection()); };
+  const afterMoves = () => { if (S.analysis ? !engineOk() : (S.settings.engine !== false || !engineOk())) panel.append(engineSection()); if (!FD) panel.append(explorerSection()); };
   const others = D.map && S.path.length ? [D.map.first.get(k)].concat(D.map.extra.get(k) || []).filter(p => p && p.join(' ') !== S.path.join(' ')) : [];
   if (others.length) panel.append(h('p', { class: 'lnote tip' }, `Same position as after ${others.slice(0, 2).map(lineText).join(' and ')}. What you save here counts for both move orders, and Practice drills what follows once.`));
   if (mine && list.length > 1) { const ch = S.alt[S.side][k]; panel.append(h('section', { class: 'altbox' },
@@ -4942,7 +4953,7 @@ function pvLine(fen, sans) {
 // Live analysis of whatever is on the Build board.
 let liveFen = null;
 function liveEval() {
-  const on = S.settings.engine !== false && (S.tab === 'build' || S.tab === 'gaps') && !S.batch;
+  const on = (S.analysis || S.settings.engine !== false) && (S.tab === 'build' || S.tab === 'gaps') && !S.batch;
   const bar = $('#rw-evalbar'); if (bar) bar.hidden = !on || !engineOk();
   if (!on || !engineOk()) return;
   const fen = S.game.fen(); if (fen === liveFen && Eng.job && Eng.job.fen === fen) return;
@@ -6206,6 +6217,8 @@ function render() {
   $('#side-w').setAttribute('aria-pressed', String(S.side === 'w')); $('#side-b').setAttribute('aria-pressed', String(S.side === 'b'));
   const panel = $('#rw-panel'), bar = $('#rw-bar'); panel.replaceChildren(); bar.replaceChildren();
   ({ build: renderBuild, gaps: renderGaps, drill: renderDrill, games: renderGames })[S.tab](panel, bar);
+  if ((S.tab === 'build' && !S.analysis) || (S.tab === 'drill' && S.drill && !S.drill.done)) { const ap = S.tab === 'drill' ? S.drill.line.slice(0, S.drill.ply) : S.path;
+    bar.append(h('a', { class: 'btn quiet tiny anbtn', href: analyzeHref(ap, S.side), target: '_blank', rel: 'noopener', title: 'Open this position in a new tab with the engine' }, 'Analyze ↗')); }
   if (S.tab === 'build' || S.tab === 'drill') bar.append(h('button', { class: 'btn quiet tiny sndbtn', 'aria-pressed': String(soundOn()), title: 'Move sound on or off', onclick: () => { const v = !soundOn(); LS.set('sound', v); if (v) sfx({ san: 'e4' }); render(); } }, soundOn() ? '🔊 Sound on' : '🔇 Sound off'));
   renderBoard();
   liveEval();
@@ -6227,6 +6240,20 @@ for (const t of TABS) $('#tab-' + t).addEventListener('click', () => { S.fromDri
 $('#brand-home').addEventListener('click', e => { e.preventDefault(); $(OPEN ? '#tab-home' : '#tab-today').click(); window.scrollTo(0, 0); });
 for (const s of ['w', 'b']) $('#side-' + s).addEventListener('click', () => { if (S.side === s) return; S.side = s; S.drill = null; goTo([]); refresh(); render(); });
 
+// Analysis tab: opened from the Analyze button with ?analyze=<moves>&side=w|b. A free board with the engine; nothing is saved unless you press Save line.
+const AQ = new URLSearchParams(location.search);
+if (AQ.has('analyze')) { S.analysis = { path: (AQ.get('analyze') || '').split(/\s+/).filter(Boolean) }; S.side = AQ.get('side') === 'b' ? 'b' : 'w'; S.tab = 'build'; document.title = 'Analysis · ChessKeeper'; }
+function analyzeHref(path, side) { return location.pathname + '?analyze=' + encodeURIComponent(path.join(' ')) + '&side=' + side; }
+// Another tab (like the analysis tab) saved your repertoire or progress: read it here too, so this tab never writes over it.
+window.addEventListener('storage', e => {
+  if (!e.key || !e.key.startsWith('reps:')) return; const k = e.key.slice(5); let v; try { v = JSON.parse(e.newValue); } catch { return; }
+  if (k === 'rep/white' || k === 'rep/black') {
+    const sd = k === 'rep/white' ? 'w' : 'b'; const nn = o => { const out = {}; for (const [x, y] of Object.entries(o || {})) out[normKey(x)] = y; return out; };
+    S.rep[sd] = repFromEdges(v && v.edges); S.notes[sd] = nn(v && v.notes); S.author[sd] = nn(v && v.author); S.alt[sd] = nn(v && v.alt);
+  } else if (k === 'drill/stats') S.cards = v && v.cards ? v.cards : {};
+  else return;
+  refresh(); if (!S.drill || S.drill.done) render();
+});
 if (typeof Chess === 'undefined') $('#rw-panel').append(h('p', { class: 'lnote bad' }, 'The move generator did not load. Reload the page to try again.'));
 else { render(); load(); }
 
