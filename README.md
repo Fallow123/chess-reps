@@ -20,3 +20,7 @@ Your data stays in your browser (use Download a backup on the Games tab). Nothin
 - `engine/` is [Stockfish.js](https://github.com/nmrugg/stockfish.js) 18 (lite, single-threaded WebAssembly), GPLv3, see `engine/Copying.txt`.
 - `src/openings.js` holds opening names from the lichess [chess-openings](https://github.com/lichess-org/chess-openings) dataset (CC0), built by `tools/make-openings.js`.
 - `vendor/chess.js` is [chess.js](https://github.com/jhlywa/chess.js) 0.10.3, BSD-2-Clause.
+
+## Piece sets
+
+The board pieces come from [lichess](https://github.com/lichess-org/lila/tree/master/public/piece) and keep their own licenses: **Classic** (cburnett) by Colin M.L. Burnett, GPLv2+; **Merida** by Armando Hernandez Marroquin, GPLv2+; **Chessnut** by Alexis Luengas, Apache 2.0; **Celtic** and **Fantasy** by Maurizio Monge, MIT. `tools/make-pieces.py` builds `src/pieces.js` from the SVG files.

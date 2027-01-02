@@ -80,3 +80,10 @@
 .learnbar.anbar { background: rgba(94,160,255,.10); box-shadow: inset 0 0 0 1px rgba(94,160,255,.5); }
 .learnbar.anbar b { color: #9cc3ff; }
 .boardbar a.btn { text-decoration: none; }
+.piece.pimg { width: 100%; height: 100%; display: flex; }
+.piece.pimg img { width: 100%; height: 100%; display: block; -webkit-user-drag: none; user-select: none; }
+.pickrow { display: flex; flex-wrap: wrap; gap: 8px; }
+.pstyle { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 10px; border-radius: 12px; background: var(--panel-2); border: 2px solid transparent; color: var(--bone); font: inherit; cursor: pointer; }
+.pstyle[aria-pressed="true"] { border-color: var(--amber, #FF8A1F); }
+.pstyle .pprev { display: flex; background: #4a7656; border-radius: 8px; padding: 2px; }
+.pstyle .pprev .piece { width: 44px; height: 44px; }
