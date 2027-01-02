@@ -151,6 +151,9 @@ shell = '''
 <script>
 ''' + rd('egcourse.js') + '''
 </script>
+<script>
+''' + rd('pieces.js') + '''
+</script>
 ''' + ('<script>' + rd('openings.js') + '</script>' if OPEN else '') + '''
 <script>
 ''' + rd('logic.js') + rd('planner.js') + '''

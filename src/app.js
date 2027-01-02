@@ -162,9 +162,13 @@ function refresh() {
 }
 
 // ---------- Board ----------
-function pieceEl(p) {
+// Piece style: a lichess set (src/pieces.js), or 'original' for the app's own drawn pieces. Device setting.
+const PIECE_STYLES = [['cburnett', 'Classic'], ['merida', 'Merida'], ['chessnut', 'Chessnut'], ['celtic', 'Celtic'], ['fantasy', 'Fantasy'], ['original', 'Original']];
+const pieceStyle = () => { const v = LS.get('pieces'); return v === 'original' || (typeof PIECE_SETS !== 'undefined' && PIECE_SETS[v]) ? v : 'cburnett'; };
+function pieceEl(p, st = pieceStyle()) {
   const d = document.createElement('div');
   d.className = 'piece ' + p.color;
+  if (st !== 'original' && typeof PIECE_SETS !== 'undefined') { d.classList.add('pimg'); const im = document.createElement('img'); im.alt = ''; im.draggable = false; im.src = PIECE_SETS[st][p.color + p.type.toUpperCase()]; d.append(im); return d; }
   d.innerHTML = '<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><g>' + PIECE[p.type] + '</g></svg>';
   return d;
 }
@@ -758,13 +762,16 @@ function renderSettings() {
   // Plan + engine
   const setRow = (label, opts, cur, fn) => h('div', { class: 'setrow' }, h('span', { class: 'note' }, label), h('div', { class: 'seg' }, opts.map(([v, l]) => h('button', { 'aria-pressed': String(cur === v), onclick: () => fn(v) }, l))));
   const changed = () => { save('settings'); ensurePlan(true); render(); };
+  const pieceRow = () => h('div', { class: 'setrow' }, h('span', { class: 'note' }, 'Pieces'),
+    h('div', { class: 'pickrow' }, PIECE_STYLES.map(([v, l]) => h('button', { class: 'pstyle', 'aria-pressed': String(pieceStyle() === v), title: l, onclick: () => { LS.set('pieces', v); renderSettings(); renderBoard(); } },
+      h('span', { class: 'pprev' }, pieceEl({ color: 'w', type: 'n' }, v), pieceEl({ color: 'b', type: 'k' }, v)), h('span', {}, l)))));
   const soundRow = () => setRow('Move sound', [[true, 'On'], [false, 'Off']], soundOn(), v => { LS.set('sound', v); if (v) sfx({ san: 'e4' }); renderSettings(); });
   if (OPEN) box.append(h('section', { class: 'sec setsec' }, h('h2', {}, 'Board'),
-    soundRow(), firstGapRow(),
+    pieceRow(), soundRow(), firstGapRow(),
     setRow('Engine', [[true, 'On'], [false, 'Off']], S.settings.engine !== false, v => { S.settings.engine = v; save('settings'); render(); })));
   else box.append(h('section', { class: 'sec setsec' }, h('h2', {}, 'Daily plan'),
     setRow('Usual time', [[20, '20 min'], [40, '40 min'], [60, '1 hour'], [90, '90 min'], [120, '2 hours'], [180, '3 hours']], S.settings.mins, v => { S.settings.mins = v; changed(); }),
-    soundRow(),
+    pieceRow(), soundRow(),
     setRow('Games to play', [['auto', 'Auto'], ['rapid', 'Rapid'], ['blitz', 'Blitz'], ['bullet', 'Bullet']], S.settings.cls, v => { S.settings.cls = v; changed(); }),
     setRow('Engine', [[true, 'On'], [false, 'Off']], S.settings.engine !== false, v => { S.settings.engine = v; save('settings'); render(); })));
   box.append(h('section', { class: 'sec setsec' }, h('h2', {}, 'Reading'),
