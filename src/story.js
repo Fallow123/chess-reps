@@ -108,7 +108,7 @@ function matchLegend(vec) {
   return { ranked, first: ranked[0].L, second: ranked[1].L, fit: Math.round(100 * Math.max(0, 1 - ranked[0].d / 1.6)) };
 }
 
-// The Pawnstorm Score: five parts, each 0..100, each from something you can change.
+// The ChessKeeper Score: five parts, each 0..100, each from something you can change.
 function repsScore(p, games, gapsBoth, lines) {
   if (!p) return null;
   const L = p.losses; const pool = Math.max(1, p.pool);
@@ -248,7 +248,7 @@ async function dailyReview(rec, onProgress) {
       bump(mo.theme, 3, `You lost to ${g.opp} on ${dayName}: ${mo.text}`);
     }
     S.batch = false;
-  } else if (lost.length) out.bad.push(`You lost ${lost.length} game${lost.length > 1 ? 's' : ''}. Open the hosted Pawnstorm to have the engine explain why.`);
+  } else if (lost.length) out.bad.push(`You lost ${lost.length} game${lost.length > 1 ? 's' : ''}. Open the hosted ChessKeeper to have the engine explain why.`);
   // Puzzles: which themes you missed.
   const pz = liPuzzlesToday();
   if (pz.length) {
@@ -293,7 +293,7 @@ function renderStory() {
   const games = myGames(); const p = D.profile;
   if (!p || games.length < 20) {
     box.append(h('section', { class: 'story-hero' }, h('p', { class: 'eyebrow' }, 'Your chess story'), h('h3', { class: 'big' }, 'Every player has a story. Yours needs games.'),
-      h('p', { class: 'ask' }, `Import at least 20 games and this page tells it: which legend you play like, your Pawnstorm Score, your rating journey, the openings you live by, and the mistake that costs you the most.${games.length ? ` You have ${games.length} so far.` : ''}`),
+      h('p', { class: 'ask' }, `Import at least 20 games and this page tells it: which legend you play like, your ChessKeeper Score, your rating journey, the openings you live by, and the mistake that costs you the most.${games.length ? ` You have ${games.length} so far.` : ''}`),
       h('button', { class: 'btn', onclick: () => { S.tab = 'games'; render(); } }, 'Import games')));
     return;
   }
@@ -313,7 +313,7 @@ function renderStory() {
   const N = Math.max(1, W + Dn + Ls);
   const CH = ['Chapter one', 'Chapter two', 'Chapter three', 'Chapter four', 'Chapter five', 'Chapter six', 'Chapter seven', 'Chapter eight']; let chi = 0; const chno = () => h('p', { class: 'chno' }, CH[chi++]);
   const scanBtn = (label, cls) => engineOk() ? h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: cls || 'btn', disabled: !!S.batch, onclick: async () => {
-    await deepScan(15, (k, n) => { const e = $('#rw-deep'); if (e) e.textContent = `Engine checking game ${k} of ${n}…`; }); render(); } }, label), h('span', { class: 'note', id: 'rw-deep' })) : h('p', { class: 'note' }, 'The engine scan runs on the hosted version of Pawnstorm.');
+    await deepScan(15, (k, n) => { const e = $('#rw-deep'); if (e) e.textContent = `Engine checking game ${k} of ${n}…`; }); render(); } }, label), h('span', { class: 'note', id: 'rw-deep' })) : h('p', { class: 'note' }, 'The engine scan runs on the hosted version of ChessKeeper.');
 
   // The report card
   box.append(h('section', { class: 'report' },
@@ -322,7 +322,7 @@ function renderStory() {
     h('p', { class: 'rsub' }, `${site} · ${main}${now ? ' ' + now : ''}`),
     h('p', { class: 'chip' }, 'You play like ', h('b', {}, M.first.name)),
     h('div', { class: 'rstats' },
-      h('div', {}, h('b', {}, String(RS.total)), h('span', {}, 'Pawnstorm Score')),
+      h('div', {}, h('b', {}, String(RS.total)), h('span', {}, 'ChessKeeper Score')),
       h('div', {}, h('b', {}, R.accuracy != null ? R.accuracy + '%' : '–'), h('span', {}, R.accuracy != null ? `accuracy · ${R.games} games` : 'accuracy · scan below')),
       h('div', {}, h('b', {}, peak ? String(peak) : '–'), h('span', {}, 'peak ' + main)),
       h('div', {}, h('b', {}, String(pool.length)), h('span', {}, 'games'))),
@@ -372,7 +372,7 @@ function renderStory() {
     h('p', { class: 'note' }, `Runners-up out of ${LEGENDS.length} players, every world champion included: ` + M.ranked.slice(1, 3).map(({ L, d }) => `${L.name} (${Math.round(100 * Math.max(0, 1 - d / 1.6))}%)`).join(' and ') + '.')));
 
   // Score
-  box.append(h('section', { class: 'story-ch' }, chno(), h('h3', {}, 'Your Pawnstorm Score'),
+  box.append(h('section', { class: 'story-ch' }, chno(), h('h3', {}, 'Your ChessKeeper Score'),
     h('div', { class: 'scorewrap' }, h('div', { class: 'scorebig' }, String(RS.total), h('small', {}, 'out of 100')),
       h('div', { class: 'scoreparts' }, RS.parts.map(x => h('div', { class: 'spart' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('span', {}, x.key), h('b', {}, String(x.v))), h('span', { class: 'meter wide' }, h('i', { style: `width:${x.v}%` })), h('span', { class: 'note' }, x.why))))),
     h('p', { class: 'ask' }, `Your lowest part is ${RS.parts.slice().sort((a, b) => a.v - b.v)[0].key.toLowerCase()}. That is where your Today plan leans.`)));
